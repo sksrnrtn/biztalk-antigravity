@@ -1,0 +1,3841 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>정기 서버 ACL(방화벽) 및 오픈 포트 적정성 검토 확인서</title>
+  <style>
+    :root {
+      --bg-app: #eef2f6;
+      --bg-paper: #ffffff;
+      --border-strong: #1e293b;
+      --border-normal: #cbd5e1;
+      --border-light: #e2e8f0;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --accent: #1d4ed8;
+      --accent-hover: #1e40af;
+      --danger: #dc2626;
+      --danger-hover: #b91c1c;
+      --th-bg: #f1f5f9;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      font-family: "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      font-size: 13px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* 상단 작업 툴바 (인쇄 시 숨김) */
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background-color: #0f172a;
+      color: #f8fafc;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.2);
+    }
+
+    .toolbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .toolbar-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .toolbar-badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background-color: #1e293b;
+      color: #94a3b8;
+      border: 1px solid #334155;
+    }
+
+    .toolbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      font-family: inherit;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn-primary {
+      background-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background-color: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      background-color: #ffffff;
+      color: var(--text-primary);
+      border-color: var(--border-normal);
+    }
+
+    .btn-secondary:hover {
+      background-color: #f8fafc;
+    }
+
+    .btn-success {
+      background-color: #059669;
+      color: #ffffff;
+    }
+
+    .btn-success:hover {
+      background-color: #047857;
+    }
+
+    .btn-reject {
+      background-color: #ea580c;
+      color: #ffffff;
+    }
+
+    .btn-reject:hover {
+      background-color: #c2410c;
+    }
+
+    .complete-bar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn-outline-light {
+      background-color: transparent;
+      color: #e2e8f0;
+      border-color: #475569;
+    }
+
+    .btn-outline-light:hover {
+      background-color: #1e293b;
+      color: #ffffff;
+    }
+
+    .btn-sm {
+      padding: 4px 10px;
+      font-size: 12px;
+      border-radius: 4px;
+    }
+
+    .btn-danger-outline {
+      background-color: #ffffff;
+      color: var(--danger);
+      border-color: #fecaca;
+    }
+
+    .btn-danger-outline:hover {
+      background-color: #fef2f2;
+      border-color: var(--danger);
+    }
+
+    /* 툴바 확장 및 상태 배너 */
+    .toolbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .status-toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 200;
+      background-color: #0f172a;
+      color: #f8fafc;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.25);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .status-toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* 상단 탭 네비게이션 (인쇄 시 숨김) */
+    .view-tabs-wrap {
+      background-color: #ffffff;
+      border-bottom: 1px solid var(--border-normal);
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .view-tabs {
+      display: flex;
+      gap: 4px;
+    }
+
+    .view-tab {
+      background: transparent;
+      border: none;
+      border-bottom: 3px solid transparent;
+      padding: 12px 16px;
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .view-tab:hover {
+      color: var(--text-primary);
+    }
+
+    .view-tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    .tab-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background-color: #eff6ff;
+      color: var(--accent);
+    }
+
+    .dir-status-pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 4px;
+      background-color: #f1f5f9;
+      color: var(--text-secondary);
+      border: 1px solid var(--border-normal);
+      white-space: nowrap;
+    }
+
+    .dir-status-pill.connected {
+      background-color: #dcfce7;
+      color: #166534;
+      border-color: #86efac;
+    }
+
+    .master-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 0;
+      flex-wrap: wrap;
+    }
+
+    /* 직접 입력 및 서버 선택 영역 */
+    .server-select-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .direct-input-row {
+      display: none;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .direct-input-row.active {
+      display: flex;
+    }
+
+    .ip-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .field-input[readonly] {
+      background-color: #f8fafc;
+      color: var(--text-secondary);
+      cursor: default;
+    }
+
+    .complete-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background-color: #f8fafc;
+      border: 1px solid var(--border-normal);
+      border-radius: 6px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .complete-bar-info {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    .complete-bar-status {
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    /* 체크리스트 대시보드 */
+    .dashboard-summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 14px;
+      background-color: rgba(248, 250, 252, 0.9);
+      border: 1px solid var(--border-strong);
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .progress-stats {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex: 1;
+      min-width: 240px;
+    }
+
+    .progress-text {
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .progress-bar-bg {
+      flex: 1;
+      height: 10px;
+      background-color: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+      min-width: 120px;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      width: 0%;
+      background-color: #059669;
+      transition: width 0.25s ease;
+    }
+
+    .status-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+
+    .status-badge.done {
+      background-color: #dcfce7;
+      color: #166534;
+      border: 1px solid #86efac;
+    }
+
+    .status-badge.rejected {
+      background-color: #fee2e2;
+      color: #b91c1c;
+      border: 1px solid #fca5a5;
+    }
+
+    .status-badge.pending {
+      background-color: #f1f5f9;
+      color: #475569;
+      border: 1px solid #cbd5e1;
+    }
+
+    .checklist-table th,
+    .checklist-table td {
+      padding: 6px 8px;
+      font-size: 12.5px;
+    }
+
+    .text-center {
+      text-align: center;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 32px 16px;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    .view-panel {
+      display: none;
+      width: 100%;
+      max-width: 1120px;
+    }
+
+    .view-panel.active {
+      display: block;
+    }
+
+    /* 감사 통제 요약 표 (정기 ACL 적정성 검토) */
+    .audit-table th,
+    .audit-table td {
+      padding: 7px 10px;
+      font-size: 12.5px;
+    }
+
+    .audit-item-text {
+      line-height: 1.45;
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .audit-guide-text {
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--text-secondary);
+    }
+
+    .radio-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .radio-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      cursor: pointer;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .radio-label input[type="radio"] {
+      margin: 0;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    /* 3단계: netstat & iptables 파서 및 교차 검증 표 */
+    .parser-box {
+      border: 1px solid var(--border-normal);
+      background-color: #f8fafc;
+      border-radius: 6px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+
+    .parser-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .parser-field-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+      flex-wrap: wrap;
+    }
+
+    .parser-field-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      margin-bottom: 0;
+    }
+
+    .btn-xs {
+      padding: 2px 8px;
+      font-size: 11px;
+      border-radius: 4px;
+    }
+
+    .parser-textarea {
+      width: 100%;
+      min-height: 110px;
+      padding: 8px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 11.5px;
+      line-height: 1.4;
+      border: 1px solid var(--border-normal);
+      border-radius: 4px;
+      background-color: #ffffff;
+      resize: vertical;
+    }
+
+    .parser-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .parser-actions-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .parser-hint {
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .acl-table th,
+    .acl-table td {
+      padding: 5px 6px;
+      font-size: 11.5px;
+    }
+
+    .acl-table td {
+      vertical-align: top;
+    }
+
+    .acl-table .field-input,
+    .acl-table .field-select {
+      padding: 3px 5px;
+      font-size: 11.5px;
+    }
+
+    .acl-cell-textarea {
+      width: 100%;
+      min-height: 26px;
+      font-family: inherit;
+      font-size: 11.5px;
+      line-height: 1.4;
+      color: var(--text-primary);
+      background-color: #ffffff;
+      border: 1px solid var(--border-normal);
+      border-radius: 4px;
+      padding: 3px 5px;
+      resize: none;
+      overflow: hidden;
+      white-space: pre-wrap;
+      word-break: break-word;
+      display: block;
+    }
+
+    .acl-cell-textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.15);
+    }
+
+    tr.row-warning,
+    tr.row-warning td {
+      background-color: #fee2e2 !important;
+    }
+
+    .summary-opinion-box {
+      margin-top: 12px;
+    }
+
+    /* A4 문서 컨테이너 */
+    .workspace {
+      padding: 28px 16px 48px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .report-page {
+      position: relative;
+      width: 100%;
+      max-width: 1120px;
+      min-height: 210mm;
+      background-color: var(--bg-paper);
+      padding: 14mm 14mm;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+      overflow: hidden;
+    }
+
+    /* 배경 워터마크 레이어 */
+    .watermark-layer {
+      position: absolute;
+      inset: -40mm;
+      z-index: 0;
+      pointer-events: none;
+      user-select: none;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 44mm 18mm;
+      align-content: start;
+      justify-items: center;
+      transform: rotate(-28deg);
+      transform-origin: center center;
+    }
+
+    .watermark-item {
+      font-size: 18px;
+      font-weight: 700;
+      color: #475569;
+      opacity: 0.1;
+      white-space: nowrap;
+      letter-spacing: 0.06em;
+    }
+
+    /* 본문 레이어 */
+    .report-content {
+      position: relative;
+      z-index: 1;
+    }
+
+    /* 문서 헤더 */
+    .doc-header {
+      text-align: center;
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+      border-bottom: 2px solid var(--border-strong);
+    }
+
+    .doc-classification {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      letter-spacing: 0.08em;
+      margin-bottom: 6px;
+    }
+
+    .doc-title {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--text-primary);
+      letter-spacing: 0.04em;
+    }
+
+    /* 섹션 공통 */
+    .section {
+      margin-bottom: 18px;
+    }
+
+    .section-title {
+      margin: 0 0 8px 0;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .section-title::before {
+      content: "";
+      display: inline-block;
+      width: 4px;
+      height: 14px;
+      background-color: var(--border-strong);
+      border-radius: 1px;
+    }
+
+    /* 공식 문서 표 스타일 */
+    table.form-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      background-color: rgba(255, 255, 255, 0.85);
+    }
+
+    table.form-table th,
+    table.form-table td {
+      border: 1px solid var(--border-strong);
+      padding: 7px 10px;
+      vertical-align: middle;
+    }
+
+    table.form-table th {
+      background-color: var(--th-bg);
+      font-weight: 700;
+      text-align: center;
+      color: var(--text-primary);
+      font-size: 12.5px;
+    }
+
+    table.form-table td {
+      font-size: 13px;
+    }
+
+    /* 입력 컨트롤 */
+    .field-input,
+    .field-select,
+    .field-textarea {
+      width: 100%;
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--text-primary);
+      background-color: #ffffff;
+      border: 1px solid var(--border-normal);
+      border-radius: 4px;
+      padding: 5px 8px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .field-input:focus,
+    .field-select:focus,
+    .field-textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.15);
+    }
+
+    .field-textarea {
+      resize: vertical;
+      min-height: 76px;
+      line-height: 1.5;
+    }
+
+    .inline-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .inline-suffix {
+      white-space: nowrap;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    /* 점검 확인 안내 박스 */
+    .notice-box {
+      border: 1px solid var(--border-strong);
+      background-color: rgba(248, 250, 252, 0.85);
+      padding: 12px 14px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    .notice-box p {
+      margin: 0 0 6px 0;
+    }
+
+    .notice-box p:last-child {
+      margin-bottom: 0;
+    }
+
+    /* 상단 2단 통합 그리드 (좌 55% 기본 정보 / 우 45% 결재란) */
+    .top-info-grid {
+      display: grid;
+      grid-template-columns: 55fr 45fr;
+      gap: 14px;
+      align-items: stretch;
+      margin-bottom: 18px;
+    }
+
+    .top-info-grid > .section {
+      margin-bottom: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .top-info-grid > .section > .form-table {
+      flex: 1;
+      height: 100%;
+    }
+
+    /* 결재란 (2인 구성) */
+    .approval-table th {
+      padding: 6px 8px;
+    }
+
+    .approval-table td {
+      vertical-align: top;
+      padding: 8px;
+    }
+
+    .approval-meta {
+      display: grid;
+      grid-template-columns: 42px 1fr;
+      gap: 5px 6px;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .approval-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+
+    .signature-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 5px;
+    }
+
+    .signature-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      height: 96px;
+      border: 1px dashed #94a3b8;
+      border-radius: 4px;
+      background-color: rgba(255, 255, 255, 0.92);
+      overflow: hidden;
+    }
+
+    .canvas-placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      color: #94a3b8;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .signature-canvas {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    .confirmer-sign-box {
+      width: 100%;
+      height: 96px;
+      border: 1px dashed #94a3b8;
+      border-radius: 4px;
+      background-color: rgba(255, 255, 255, 0.75);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #94a3b8;
+      font-size: 12px;
+      text-align: center;
+      padding: 8px;
+    }
+
+    /* 문서 하단 */
+    .doc-footer {
+      margin-top: 22px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-normal);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* 인쇄 스타일 (@media print) */
+    @page {
+      size: A4 landscape;
+      margin: 10mm;
+    }
+
+    @media print {
+      html, body {
+        background-color: #ffffff !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      .workspace {
+        padding: 0;
+        display: block;
+      }
+
+      .view-panel {
+        display: none !important;
+        max-width: none;
+      }
+
+      body.print-individual #panelIndividual {
+        display: block !important;
+      }
+
+      body.print-checklist #panelChecklist {
+        display: block !important;
+      }
+
+      .report-page {
+        width: 100%;
+        max-width: none;
+        min-height: 190mm;
+        padding: 6mm 6mm;
+        box-shadow: none;
+        margin: 0;
+      }
+
+      .field-input,
+      .field-select,
+      .field-textarea,
+      .acl-cell-textarea {
+        border-color: transparent !important;
+        background-color: transparent !important;
+        box-shadow: none !important;
+        padding-left: 2px;
+        padding-right: 2px;
+      }
+
+      .field-textarea,
+      .acl-cell-textarea {
+        resize: none !important;
+        overflow: visible !important;
+      }
+
+      .field-select {
+        appearance: none;
+        -webkit-appearance: none;
+      }
+
+      input[type="date"]::-webkit-calendar-picker-indicator {
+        display: none;
+      }
+
+      .canvas-wrap {
+        border: 1px solid #cbd5e1;
+        background-color: transparent;
+      }
+
+      .confirmer-sign-box {
+        border: 1px solid #cbd5e1;
+        background-color: transparent;
+      }
+
+      .section {
+        break-inside: avoid;
+      }
+
+      .top-info-grid {
+        display: grid !important;
+        grid-template-columns: 55fr 45fr !important;
+        gap: 12px;
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+
+      .section-acl {
+        break-inside: auto;
+      }
+
+      .acl-table tr {
+        break-inside: avoid;
+      }
+
+      .section-evidence {
+        break-inside: auto;
+      }
+
+      .evidence-card {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+
+      .evidence-img-wrap {
+        border-color: #e2e8f0;
+        background-color: transparent;
+      }
+    }
+
+    /* 4단계: 증적 캡처 이미지 첨부 */
+    .evidence-dropzone {
+      border: 2px dashed #94a3b8;
+      border-radius: 6px;
+      background-color: #f8fafc;
+      padding: 18px 16px;
+      text-align: center;
+      cursor: pointer;
+      margin-bottom: 12px;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .evidence-dropzone:hover,
+    .evidence-dropzone.dragover {
+      border-color: var(--accent);
+      background-color: #eff6ff;
+    }
+
+    .evidence-dropzone-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 4px;
+    }
+
+    .evidence-dropzone-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .evidence-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    .evidence-card {
+      border: 1px solid var(--border-strong);
+      background-color: rgba(255, 255, 255, 0.92);
+      padding: 8px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .evidence-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .evidence-filename {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 600;
+    }
+
+    .evidence-img-wrap {
+      border: 1px solid var(--border-light);
+      background-color: #f8fafc;
+      padding: 4px;
+      margin-bottom: 6px;
+      text-align: center;
+    }
+
+    .evidence-img {
+      max-width: 100%;
+      max-height: 250px;
+      object-fit: contain;
+      display: block;
+      margin: 0 auto;
+    }
+
+    .evidence-caption-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .evidence-index-badge {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .acl-attach-wrap {
+      margin-top: 4px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* 이전 점검 비교 및 필터 바 */
+    .acl-compare-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+      padding: 8px 10px;
+      background-color: #f1f5f9;
+      border: 1px solid var(--border-normal);
+      border-radius: 6px;
+    }
+
+    .acl-compare-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .filter-checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-primary);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .filter-checkbox-label input[type="checkbox"] {
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .diff-badge {
+      display: inline-block;
+      margin-top: 4px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10.5px;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+
+    .diff-badge-new {
+      background-color: #dbeafe;
+      color: #1e40af;
+      border: 1px solid #93c5fd;
+    }
+
+    .diff-badge-changed {
+      background-color: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fcd34d;
+    }
+
+    .diff-badge-same {
+      background-color: #e2e8f0;
+      color: #475569;
+      border: 1px solid #cbd5e1;
+    }
+
+    .prev-ip-hint {
+      margin-top: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #b45309;
+      word-break: break-all;
+    }
+
+    tr.row-diff-new:not(.row-warning),
+    tr.row-diff-new:not(.row-warning) td {
+      background-color: #eff6ff !important;
+    }
+
+    tr.row-diff-changed:not(.row-warning),
+    tr.row-diff-changed:not(.row-warning) td {
+      background-color: #fffbeb !important;
+    }
+
+    .removed-ports-box {
+      display: none;
+      margin-top: 10px;
+      border: 1px solid var(--border-normal);
+      background-color: #f8fafc;
+      padding: 10px 12px;
+      border-radius: 4px;
+    }
+
+    .removed-ports-box.active {
+      display: block;
+    }
+
+    .removed-ports-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 6px;
+    }
+
+    .removed-ports-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    @media screen and (max-width: 768px) {
+      .top-info-grid {
+        grid-template-columns: 1fr;
+      }
+      .evidence-grid {
+        grid-template-columns: 1fr;
+      }
+      .parser-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body class="print-individual">
+  <!-- 상단 툴바 (인쇄 시 숨김) -->
+  <header class="toolbar no-print">
+    <div class="toolbar-left">
+      <span class="toolbar-title">리눅스 서버 IP 및 포트 보안 점검 시스템</span>
+      <span class="toolbar-badge">폐쇄망 단일 HTML</span>
+    </div>
+    <div class="toolbar-actions">
+      <button type="button" class="btn btn-outline-light" id="btnLoadServers">
+        서버 목록(.md) 불러오기
+      </button>
+      <button type="button" class="btn btn-outline-light" id="btnExportServers">
+        servers.md 내보내기(저장)
+      </button>
+      <button type="button" class="btn btn-secondary" id="btnPrintChecklist">
+        총괄 체크리스트 PDF 저장 / 인쇄
+      </button>
+      <button type="button" class="btn btn-primary" id="btnPrintReport">
+        개별 서버 증적 PDF 저장 / 인쇄
+      </button>
+      <input type="file" id="fileServersInput" accept=".md,.txt" hidden />
+      <input type="file" id="fileProgressInput" accept=".md,.txt" hidden />
+    </div>
+  </header>
+
+  <!-- 탭 및 이어하기 바 (인쇄 시 숨김) -->
+  <nav class="view-tabs-wrap no-print" aria-label="화면 전환 및 진행 현황 관리">
+    <div class="view-tabs">
+      <button type="button" class="view-tab active" id="tabIndividual" data-target="panelIndividual">
+        개별 서버 점검 확인서
+      </button>
+      <button type="button" class="view-tab" id="tabChecklist" data-target="panelChecklist">
+        기간별 진행 체크리스트
+        <span class="tab-pill" id="tabProgressPill">0 / 0대</span>
+      </button>
+    </div>
+    <div class="master-controls">
+      <button type="button" class="btn btn-sm btn-secondary" id="btnConnectCurrentDir">
+        이번 분기 작업 폴더 연결
+      </button>
+      <span class="dir-status-pill" id="currentDirBadge">작업폴더: 미연결</span>
+      <button type="button" class="btn btn-sm btn-secondary" id="btnConnectPrevDir">
+        이전 분기 비교 폴더 연결
+      </button>
+      <span class="dir-status-pill" id="prevDirBadge">비교폴더: 미연결</span>
+      <button type="button" class="btn btn-sm btn-secondary" id="btnLoadProgress">
+        진행현황(progress.md) 불러오기
+      </button>
+      <button type="button" class="btn btn-sm btn-secondary" id="btnSaveProgress">
+        progress.md 저장
+      </button>
+    </div>
+  </nav>
+
+  <!-- A4 문서 영역 -->
+  <main class="workspace">
+    <!-- [패널 1] 개별 서버 점검 확인서 -->
+    <div class="view-panel active" id="panelIndividual">
+      <!-- 개별 서버 완료 체크 바 (인쇄 시 숨김) -->
+      <div class="complete-bar no-print">
+        <div class="complete-bar-info">
+          현재 선택 서버: <span class="complete-bar-status" id="currentServerSummary">미선택</span>
+        </div>
+        <div class="complete-bar-actions">
+          <button type="button" class="btn btn-sm btn-success" id="btnMarkServerDone">
+            이 서버 점검 완료 체크
+          </button>
+          <button type="button" class="btn btn-sm btn-reject" id="btnMarkServerReject">
+            반려(보완필요) 처리
+          </button>
+        </div>
+      </div>
+
+      <article class="report-page" id="reportPage">
+        <!-- 배경 워터마크 -->
+        <div class="watermark-layer" aria-hidden="true"></div>
+
+        <!-- 문서 본문 -->
+        <div class="report-content">
+          <header class="doc-header">
+            <div class="doc-classification">사내대외비 · 보안감사 증적 문서</div>
+            <h1 class="doc-title">정기 서버 ACL(방화벽) 및 오픈 포트 적정성 검토 확인서</h1>
+          </header>
+
+          <!-- 상단 2단 통합: 좌측(55%) 기본 점검 정보 / 우측(45%) 결재란 -->
+          <div class="top-info-grid">
+            <!-- 1. 기본 점검 정보 -->
+            <section class="section">
+              <h2 class="section-title">1. 점검 기본 정보</h2>
+              <table class="form-table">
+                <colgroup>
+                  <col style="width: 20%;" />
+                  <col style="width: 30%;" />
+                  <col style="width: 20%;" />
+                  <col style="width: 30%;" />
+                </colgroup>
+                <tbody>
+                  <tr>
+                    <th>점검 연도</th>
+                    <td>
+                      <div class="inline-group">
+                        <input
+                          type="number"
+                          id="checkYear"
+                          class="field-input"
+                          min="2020"
+                          max="2099"
+                          aria-label="점검 연도"
+                        />
+                        <span class="inline-suffix">년</span>
+                      </div>
+                    </td>
+                    <th>반기 / 분기</th>
+                    <td>
+                      <select id="checkPeriod" class="field-select" aria-label="반기 또는 분기 선택">
+                        <option value="상반기">상반기</option>
+                        <option value="하반기">하반기</option>
+                        <option value="1분기">1분기</option>
+                        <option value="2분기">2분기</option>
+                        <option value="3분기">3분기</option>
+                        <option value="4분기">4분기</option>
+                      </select>
+                    </td>
+                  </tr>
+                  <tr>
+                    <th>점검 일자</th>
+                    <td>
+                      <input
+                        type="date"
+                        id="checkDate"
+                        class="field-input"
+                        aria-label="점검 일자"
+                      />
+                    </td>
+                    <th>점검 대상 호스트명</th>
+                    <td>
+                      <div class="server-select-row">
+                        <select
+                          id="serverSelect"
+                          class="field-select"
+                          aria-label="점검 대상 서버 선택"
+                        >
+                          <option value="">-- 서버 선택 --</option>
+                          <option value="__DIRECT__">[직접 입력]</option>
+                        </select>
+                        <div class="direct-input-row no-print" id="directInputRow">
+                          <input
+                            type="text"
+                            id="serverHostname"
+                            class="field-input"
+                            placeholder="신규 호스트명 입력"
+                            aria-label="신규 호스트명 입력"
+                          />
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr>
+                    <th>점검 대상 IP</th>
+                    <td colspan="3">
+                      <div class="ip-row">
+                        <input
+                          type="text"
+                          id="serverIp"
+                          class="field-input"
+                          placeholder="서버 선택 시 자동 입력 (직접 입력 선택 시 직접 타이핑)"
+                          aria-label="점검 대상 서버 IP"
+                          readonly
+                        />
+                        <button
+                          type="button"
+                          class="btn btn-sm btn-primary no-print"
+                          id="btnAddServer"
+                          style="display: none; white-space: nowrap;"
+                        >
+                          서버 목록에 추가
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
+
+            <!-- 2. 결재란 (2인 구성) -->
+            <section class="section">
+              <h2 class="section-title">2. 점검 확인 및 결재</h2>
+              <table class="form-table approval-table">
+                <colgroup>
+                  <col style="width: 50%;" />
+                  <col style="width: 50%;" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>점검자 (담당자)</th>
+                    <th>확인자 (승인자)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <!-- 점검자 -->
+                    <td>
+                      <div class="approval-meta">
+                        <label class="approval-label" for="inspectorDept">소속</label>
+                        <input
+                          type="text"
+                          id="inspectorDept"
+                          class="field-input"
+                          placeholder="예: 인프라운영팀"
+                        />
+                        <label class="approval-label" for="inspectorName">성명</label>
+                        <input
+                          type="text"
+                          id="inspectorName"
+                          class="field-input"
+                          placeholder="점검자 이름 입력"
+                        />
+                      </div>
+                      <div class="signature-header">
+                        <span class="signature-title">점검자 서명</span>
+                        <button
+                          type="button"
+                          class="btn btn-sm btn-danger-outline no-print"
+                          id="btnClearSign"
+                        >
+                          지우기
+                        </button>
+                      </div>
+                      <div class="canvas-wrap">
+                        <div class="canvas-placeholder" id="signPlaceholder">
+                          마우스 또는 터치로 서명하세요
+                        </div>
+                        <canvas
+                          id="inspectorSignCanvas"
+                          class="signature-canvas"
+                          aria-label="점검자 서명 캔버스"
+                        ></canvas>
+                      </div>
+                    </td>
+
+                    <!-- 확인자 -->
+                    <td>
+                      <div class="approval-meta">
+                        <label class="approval-label" for="confirmerRole">소속</label>
+                        <input
+                          type="text"
+                          id="confirmerRole"
+                          class="field-input"
+                          placeholder="예: 인프라운영팀"
+                        />
+                        <label class="approval-label" for="confirmerName">성명</label>
+                        <input
+                          type="text"
+                          id="confirmerName"
+                          class="field-input"
+                          placeholder="확인자 이름 입력"
+                        />
+                      </div>
+                      <div class="signature-header">
+                        <span class="signature-title">확인자 서명</span>
+                      </div>
+                      <div class="confirmer-sign-box">
+                        (서명란 — PDF 저장 후 뷰어에서 전자서명/날인)
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
+          </div>
+
+        <!-- 3. 점검 확인 개요 -->
+        <section class="section">
+          <h2 class="section-title">3. 점검 확인 사항 및 특이사항</h2>
+          <div class="notice-box" style="margin-bottom: 10px;">
+            <p>본 확인서는 정기 보안 점검 기준에 따라 대상 리눅스 서버의 오픈 포트(<code>netstat</code>) 및 방화벽 정책(<code>iptables</code>)을 교차 검증한 증적 문서입니다.</p>
+            <p>비인가 포트 및 과도하게 개방된 출발지 IP(<code>0.0.0.0/0</code> 등) 존재 여부를 확인하고 이상 유무를 기록합니다.</p>
+          </div>
+          <table class="form-table">
+            <colgroup>
+              <col style="width: 18%;" />
+              <col style="width: 82%;" />
+            </colgroup>
+            <tbody>
+              <tr>
+                <th>점검 의견 / 비고</th>
+                <td>
+                  <textarea
+                    id="checkRemarks"
+                    class="field-textarea"
+                    placeholder="점검 결과 요약, 특이사항 또는 조치 내역을 입력하세요."
+                    aria-label="점검 의견 및 비고"
+                  ></textarea>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <!-- 4. 정기 ACL 적정성 검토 핵심 체크리스트 -->
+        <section class="section">
+          <h2 class="section-title">4. 정기 ACL 적정성 검토 핵심 체크리스트</h2>
+          <table class="form-table audit-table">
+            <colgroup>
+              <col style="width: 24%;" />
+              <col style="width: 38%;" />
+              <col style="width: 16%;" />
+              <col style="width: 22%;" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th>점검 항목</th>
+                <th>판단 기준 (가이드)</th>
+                <th>점검 결과(적정/부적정)</th>
+                <th>비고</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="audit-item-text">
+                  1) ACL에 등록된 IP 중 불필요한(미사용/만료) IP 존재 여부
+                </td>
+                <td class="audit-guide-text">
+                  iptables 허용 목록에 퇴사자, 종료된 프로젝트, 미사용 서버 IP가 남아있지 않은지 확인
+                </td>
+                <td>
+                  <div class="radio-group" role="radiogroup" aria-label="통제 항목 1 점검 결과">
+                    <label class="radio-label">
+                      <input type="radio" name="aclControl1" value="적정" />
+                      <span>적정(이상없음)</span>
+                    </label>
+                    <label class="radio-label">
+                      <input type="radio" name="aclControl1" value="부적정" />
+                      <span>부적정(조치필요)</span>
+                    </label>
+                  </div>
+                </td>
+                <td>
+                  <input
+                    type="text"
+                    id="aclNote1"
+                    class="field-input"
+                    placeholder="확인 내역 또는 조치 사항"
+                    aria-label="통제 항목 1 비고"
+                  />
+                </td>
+              </tr>
+              <tr>
+                <td class="audit-item-text">
+                  2) IP 추가 등록 시 사전 검토 및 승인 절차 수행 여부
+                </td>
+                <td class="audit-guide-text">
+                  방화벽에 등록된 IP/포트가 사전 승인 메일, 결재, 티켓 등 정식 절차를 거쳐 등록되었는지 확인
+                </td>
+                <td>
+                  <div class="radio-group" role="radiogroup" aria-label="통제 항목 2 점검 결과">
+                    <label class="radio-label">
+                      <input type="radio" name="aclControl2" value="적정" />
+                      <span>적정(이상없음)</span>
+                    </label>
+                    <label class="radio-label">
+                      <input type="radio" name="aclControl2" value="부적정" />
+                      <span>부적정(조치필요)</span>
+                    </label>
+                  </div>
+                </td>
+                <td>
+                  <input
+                    type="text"
+                    id="aclNote2"
+                    class="field-input"
+                    placeholder="확인 내역 또는 조치 사항"
+                    aria-label="통제 항목 2 비고"
+                  />
+                </td>
+              </tr>
+              <tr>
+                <td class="audit-item-text">
+                  3) 서버 오픈 포트 및 방화벽 정책의 정기 적정성 검토 및 관리 여부
+                </td>
+                <td class="audit-guide-text">
+                  netstat 오픈 포트가 실제 서비스에 필수적이며, 불필요하게 전체(0.0.0.0/0)로 개방되어 있지 않은지 확인
+                </td>
+                <td>
+                  <div class="radio-group" role="radiogroup" aria-label="통제 항목 3 점검 결과">
+                    <label class="radio-label">
+                      <input type="radio" name="aclControl3" value="적정" />
+                      <span>적정(이상없음)</span>
+                    </label>
+                    <label class="radio-label">
+                      <input type="radio" name="aclControl3" value="부적정" />
+                      <span>부적정(조치필요)</span>
+                    </label>
+                  </div>
+                </td>
+                <td>
+                  <input
+                    type="text"
+                    id="aclNote3"
+                    class="field-input"
+                    placeholder="확인 내역 또는 조치 사항"
+                    aria-label="통제 항목 3 비고"
+                  />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <!-- 5. 오픈 포트 및 방화벽(ACL) 교차 검증 및 조치 내역 -->
+        <section class="section section-acl">
+          <h2 class="section-title">5. 오픈 포트 및 방화벽(ACL) 교차 검증 및 조치 내역</h2>
+
+          <!-- 명령어 붙여넣기 입력 영역 (인쇄 시 숨김) -->
+          <div class="parser-box no-print">
+            <div class="parser-grid">
+              <div>
+                <div class="parser-field-header">
+                  <label class="parser-field-label" for="netstatInput">
+                    netstat -tulnp 실행 결과 붙여넣기
+                  </label>
+                  <button
+                    type="button"
+                    class="btn btn-xs btn-secondary btn-copy-cmd"
+                    data-cmd="netstat -tulnp"
+                  >
+                    명령어 복사: netstat -tulnp
+                  </button>
+                </div>
+                <textarea
+                  id="netstatInput"
+                  class="parser-textarea"
+                  placeholder="Proto Recv-Q Send-Q Local Address           Foreign Address         State       PID/Program name&#10;tcp        0      0 0.0.0.0:22              0.0.0.0:*               LISTEN      1024/sshd"
+                ></textarea>
+              </div>
+              <div>
+                <div class="parser-field-header">
+                  <label class="parser-field-label" for="iptablesInput">
+                    iptables -L -n -v 실행 결과 붙여넣기
+                  </label>
+                  <button
+                    type="button"
+                    class="btn btn-xs btn-secondary btn-copy-cmd"
+                    data-cmd="iptables -L -n -v"
+                  >
+                    명령어 복사: iptables -L -n -v
+                  </button>
+                </div>
+                <textarea
+                  id="iptablesInput"
+                  class="parser-textarea"
+                  placeholder="Chain INPUT (policy DROP 0 packets, 0 bytes)&#10; pkts bytes target     prot opt in     out     source               destination&#10;    0     0 ACCEPT     tcp  --  *      *       10.10.0.0/16         0.0.0.0/0            tcp dpt:22"
+                ></textarea>
+              </div>
+            </div>
+            <div class="parser-actions">
+              <div class="parser-actions-left">
+                <button type="button" class="btn btn-sm btn-primary" id="btnAnalyzeAcl">
+                  데이터 분석 및 표 생성
+                </button>
+                <button type="button" class="btn btn-sm btn-secondary" id="btnAddAclRow">
+                  + 행 수동 추가
+                </button>
+              </div>
+              <span class="parser-hint">
+                * 0.0.0.0/0 전체 허용 또는 사전승인 근거 미입력 행은 연한 빨간색으로 강조됩니다.
+              </span>
+            </div>
+          </div>
+
+          <!-- 이전 점검 비교 및 필터 바 (인쇄 시 숨김) -->
+          <div class="acl-compare-bar no-print">
+            <div class="acl-compare-left">
+              <button type="button" class="btn btn-sm btn-secondary" id="btnExportAclMd">
+                현재 표 데이터(.md) 저장
+              </button>
+              <button type="button" class="btn btn-sm btn-secondary" id="btnCompareAclMd">
+                이전 점검 파일(.md) 불러와 비교
+              </button>
+              <input type="file" id="fileCompareAclInput" accept=".md,.txt" hidden />
+            </div>
+            <label class="filter-checkbox-label">
+              <input type="checkbox" id="chkFilterDiffOnly" />
+              <span>변경된 항목만 보기 ([신규] / [IP변경])</span>
+            </label>
+          </div>
+
+          <!-- 교차 검증 결과 표 -->
+          <table class="form-table acl-table">
+            <colgroup>
+              <col style="width: 7%;" />
+              <col style="width: 7%;" />
+              <col style="width: 13%;" />
+              <col style="width: 18%;" />
+              <col style="width: 25%;" />
+              <col style="width: 10%;" />
+              <col style="width: 15%;" />
+              <col class="no-print" style="width: 5%;" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th>프로토콜</th>
+                <th>포트 번호</th>
+                <th>실행 프로세스</th>
+                <th>방화벽 허용 IP(Source)</th>
+                <th>등록 사유 / 증적 참조</th>
+                <th>적정성 검토</th>
+                <th>조치 내역 및 조치일</th>
+                <th class="no-print">삭제</th>
+              </tr>
+            </thead>
+            <tbody id="aclTableBody">
+              <tr>
+                <td colspan="8" class="empty-state">
+                  상단 입력창에 <code>netstat -tulnp</code> 및 <code>iptables -L -n -v</code> 결과를 붙여넣고 [데이터 분석 및 표 생성]을 클릭하거나 [+ 행 수동 추가]를 눌러주세요.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <!-- 이전 대비 종료/삭제된 포트 목록 요약 박스 -->
+          <div class="removed-ports-box" id="removedPortsBox">
+            <div class="removed-ports-title">이전 대비 종료/삭제된 포트 목록</div>
+            <ul class="removed-ports-list" id="removedPortsList"></ul>
+          </div>
+
+          <!-- 종합 검토 의견 및 조치 결과 요약란 -->
+          <div class="summary-opinion-box">
+            <table class="form-table">
+              <colgroup>
+                <col style="width: 18%;" />
+                <col style="width: 82%;" />
+              </colgroup>
+              <tbody>
+                <tr>
+                  <th>종합 검토 의견 및<br />조치 내역</th>
+                  <td>
+                    <textarea
+                      id="aclSummaryOpinion"
+                      class="field-textarea"
+                      placeholder="불필요 IP 삭제 조치 결과, 예외 유지 사유 또는 향후 방화벽 관리 계획을 입력하세요."
+                      aria-label="종합 검토 의견 및 조치 내역"
+                    ></textarea>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 6. 터미널 증적 캡처 이미지 -->
+        <section class="section section-evidence">
+          <h2 class="section-title">6. 터미널 증적 캡처 이미지</h2>
+
+          <div
+            class="evidence-dropzone no-print"
+            id="evidenceDropzone"
+            role="button"
+            tabindex="0"
+            aria-label="터미널 캡처 이미지 첨부 영역"
+          >
+            <div class="evidence-dropzone-title">
+              터미널 캡처 이미지를 여기에 드래그 앤 드롭하거나 클릭하여 첨부하세요
+            </div>
+            <div class="evidence-dropzone-sub">
+              netstat / iptables 실행 화면 캡처(PNG, JPG, GIF 등) 여러 장 동시 첨부 가능
+            </div>
+            <input type="file" id="evidenceFileInput" accept="image/*" multiple hidden />
+          </div>
+
+          <div class="evidence-grid" id="evidenceGrid"></div>
+        </section>
+
+        <footer class="doc-footer">
+          <span>사내대외비 · 보안감사 증적용</span>
+          <span id="footerPrintDate"></span>
+        </footer>
+      </div>
+    </article>
+    </div>
+
+    <!-- [패널 2] 기간별 진행 체크리스트 대시보드 -->
+    <div class="view-panel" id="panelChecklist">
+      <article class="report-page" id="checklistReportPage">
+        <div class="watermark-layer" aria-hidden="true"></div>
+        <div class="report-content">
+          <header class="doc-header">
+            <div class="doc-classification">사내대외비 · 보안감사 증적 문서</div>
+            <h1 class="doc-title">정기 서버 보안 점검 총괄 체크리스트</h1>
+          </header>
+
+          <section class="section">
+            <div class="dashboard-summary">
+              <div class="progress-stats">
+                <span class="progress-text" id="progressSummaryText">0 / 0대 완료 (0%)</span>
+                <div class="progress-bar-bg">
+                  <div class="progress-bar-fill" id="progressBarFill"></div>
+                </div>
+              </div>
+              <div class="complete-bar-info" id="checklistPeriodLabel"></div>
+            </div>
+
+            <table class="form-table checklist-table">
+              <colgroup>
+                <col style="width: 7%;" />
+                <col style="width: 24%;" />
+                <col style="width: 18%;" />
+                <col style="width: 12%;" />
+                <col style="width: 14%;" />
+                <col style="width: 15%;" />
+                <col class="no-print" style="width: 10%;" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>No</th>
+                  <th>호스트명</th>
+                  <th>IP</th>
+                  <th>완료 여부</th>
+                  <th>점검 완료일</th>
+                  <th>비고</th>
+                  <th class="no-print">관리</th>
+                </tr>
+              </thead>
+              <tbody id="checklistTableBody">
+                <tr>
+                  <td colspan="7" class="empty-state">
+                    상단의 [서버 목록(.md) 불러오기]를 클릭하거나 [직접 입력]으로 서버를 추가해 주세요.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+
+        <footer class="doc-footer">
+            <span>사내대외비 · 보안감사 증적용</span>
+            <span id="checklistFooterDate"></span>
+          </footer>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <div class="status-toast no-print" id="statusToast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const STORAGE_KEY = "server_security_checklist_v1";
+      const DIRECT_VALUE = "__DIRECT__";
+
+      const state = {
+        servers: [], // { hostname: string, ip: string, status: "pending"|"completed"|"rejected", completed: boolean, checkedDate: string, note: string }
+        selectedHostname: "",
+        serverFileHandle: null,
+        currentDirHandle: null,
+        prevDirHandle: null,
+        aclRows: [], // { proto, port, process, source, ticket, review, action, diffStatus?, prevSource? }
+        removedAclRows: [],
+        filterDiffOnly: false,
+        evidenceImages: [] // { id: string, name: string, dataUrl: string, caption: string }
+      };
+
+      /* 유틸: 오늘 날짜 YYYY-MM-DD */
+      function getTodayStr() {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = String(now.getMonth() + 1).padStart(2, "0");
+        const day = String(now.getDate()).padStart(2, "0");
+        return `${year}-${month}-${day}`;
+      }
+
+      /* 유틸: 토스트 알림 */
+      let toastTimer = null;
+      function showToast(message) {
+        const el = document.getElementById("statusToast");
+        if (!el) return;
+        el.textContent = message;
+        el.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.classList.remove("show");
+        }, 2800);
+      }
+
+      /* 1. 배경 워터마크 타일 생성 (모든 워터마크 레이어) */
+      function renderWatermarks() {
+        const layers = document.querySelectorAll(".watermark-layer");
+        const text = "사내대외비 - 보안감사 증적용";
+        const count = 32;
+        layers.forEach((layer) => {
+          const fragment = document.createDocumentFragment();
+          for (let i = 0; i < count; i++) {
+            const span = document.createElement("span");
+            span.className = "watermark-item";
+            span.textContent = text;
+            fragment.appendChild(span);
+          }
+          layer.innerHTML = "";
+          layer.appendChild(fragment);
+        });
+      }
+
+      /* 2. 로컬 스토리지 저장 / 복원 */
+      function saveToLocalStorage() {
+        try {
+          const payload = {
+            servers: state.servers,
+            selectedHostname: state.selectedHostname,
+            meta: {
+              checkYear: document.getElementById("checkYear")?.value || "",
+              checkPeriod: document.getElementById("checkPeriod")?.value || "",
+              checkDate: document.getElementById("checkDate")?.value || "",
+              inspectorDept: document.getElementById("inspectorDept")?.value || "",
+              inspectorName: document.getElementById("inspectorName")?.value || "",
+              confirmerRole: document.getElementById("confirmerRole")?.value || "",
+              confirmerName: document.getElementById("confirmerName")?.value || "",
+              aclControl1: document.querySelector('input[name="aclControl1"]:checked')?.value || "",
+              aclControl2: document.querySelector('input[name="aclControl2"]:checked')?.value || "",
+              aclControl3: document.querySelector('input[name="aclControl3"]:checked')?.value || "",
+              aclNote1: document.getElementById("aclNote1")?.value || "",
+              aclNote2: document.getElementById("aclNote2")?.value || "",
+              aclNote3: document.getElementById("aclNote3")?.value || "",
+              netstatInput: document.getElementById("netstatInput")?.value || "",
+              iptablesInput: document.getElementById("iptablesInput")?.value || "",
+              aclSummaryOpinion: document.getElementById("aclSummaryOpinion")?.value || ""
+            },
+            aclRows: state.aclRows,
+            evidenceImages: state.evidenceImages
+          };
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+          } catch (quotaErr) {
+            // 이미지 용량 초과 시 텍스트/목록 데이터만이라도 보존
+            payload.evidenceImages = [];
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+          }
+        } catch (e) {
+          // localStorage 접근 불가 시 무시
+        }
+      }
+
+      function loadFromLocalStorage() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.servers)) {
+            state.servers = parsed.servers;
+          }
+          if (typeof parsed.selectedHostname === "string") {
+            state.selectedHostname = parsed.selectedHostname;
+          }
+          if (Array.isArray(parsed.aclRows)) {
+            state.aclRows = parsed.aclRows;
+          }
+          if (Array.isArray(parsed.evidenceImages)) {
+            state.evidenceImages = parsed.evidenceImages;
+          }
+          if (parsed.meta) {
+            const fields = [
+              "checkYear",
+              "checkPeriod",
+              "checkDate",
+              "inspectorDept",
+              "inspectorName",
+              "confirmerRole",
+              "confirmerName",
+              "aclNote1",
+              "aclNote2",
+              "aclNote3",
+              "netstatInput",
+              "iptablesInput",
+              "aclSummaryOpinion"
+            ];
+            fields.forEach((id) => {
+              const el = document.getElementById(id);
+              if (el && parsed.meta[id]) {
+                el.value = parsed.meta[id];
+                el.dataset.restored = "true";
+              }
+            });
+            ["aclControl1", "aclControl2", "aclControl3"].forEach((name) => {
+              const val = parsed.meta[name];
+              if (val) {
+                const radio = document.querySelector(`input[name="${name}"][value="${val}"]`);
+                if (radio) radio.checked = true;
+              }
+            });
+          }
+        } catch (e) {
+          // 손상된 데이터 무시
+        }
+      }
+
+      /* 3. 기본 날짜/연도 초기값 설정 */
+      function initDefaultDates() {
+        const now = new Date();
+        const year = now.getFullYear();
+        const todayStr = getTodayStr();
+
+        const yearInput = document.getElementById("checkYear");
+        const dateInput = document.getElementById("checkDate");
+        const periodSelect = document.getElementById("checkPeriod");
+
+        if (yearInput && !yearInput.value) {
+          yearInput.value = String(year);
+        }
+        if (dateInput && !dateInput.value) {
+          dateInput.value = todayStr;
+        }
+        if (periodSelect && !periodSelect.dataset.restored) {
+          periodSelect.value = now.getMonth() < 6 ? "상반기" : "하반기";
+        }
+        updateFooterDates();
+      }
+
+      function updateFooterDates() {
+        const dateVal = document.getElementById("checkDate")?.value || getTodayStr();
+        const yearVal = document.getElementById("checkYear")?.value || "";
+        const periodVal = document.getElementById("checkPeriod")?.value || "";
+
+        const footerDate = document.getElementById("footerPrintDate");
+        const checklistFooterDate = document.getElementById("checklistFooterDate");
+        const checklistPeriodLabel = document.getElementById("checklistPeriodLabel");
+
+        if (footerDate) footerDate.textContent = dateVal ? `작성 기준일: ${dateVal}` : "";
+        if (checklistFooterDate) checklistFooterDate.textContent = `출력 기준일: ${getTodayStr()}`;
+        if (checklistPeriodLabel) {
+          checklistPeriodLabel.textContent = `점검 대상 기간: ${yearVal}년 ${periodVal}`;
+        }
+      }
+
+      /* 4. 서버 목록 파싱 및 UI 렌더링 */
+      function parseServersMarkdown(text) {
+        const lines = text.split(/\r?\n/);
+        const regex = /^[-*\s]*([^\[\]\s]+)\s*\[([^\]]+)\]/;
+        const parsed = [];
+        lines.forEach((line) => {
+          const trimmed = line.trim();
+          if (!trimmed || trimmed.startsWith("#")) return;
+          const match = trimmed.match(regex);
+          if (match) {
+            parsed.push({
+              hostname: match[1].trim(),
+              ip: match[2].trim()
+            });
+          }
+        });
+        return parsed;
+      }
+
+      const SERVER_STATUS_META = {
+        completed: { label: "완료", badgeClass: "done", mdText: "완료" },
+        rejected: { label: "반려", badgeClass: "rejected", mdText: "반려" },
+        pending: { label: "미점검", badgeClass: "pending", mdText: "미점검" }
+      };
+
+      function getServerStatus(srv) {
+        if (srv && (srv.status === "completed" || srv.status === "rejected" || srv.status === "pending")) {
+          return srv.status;
+        }
+        return srv && srv.completed ? "completed" : "pending";
+      }
+
+      function mergeServerList(newEntries) {
+        const existingMap = new Map(state.servers.map((s) => [s.hostname, s]));
+        const nextList = [];
+        newEntries.forEach((entry) => {
+          const prev = existingMap.get(entry.hostname);
+          if (prev) {
+            nextList.push({
+              ...prev,
+              ip: entry.ip,
+              status: getServerStatus(prev)
+            });
+          } else {
+            nextList.push({
+              hostname: entry.hostname,
+              ip: entry.ip,
+              status: "pending",
+              completed: false,
+              checkedDate: "",
+              note: ""
+            });
+          }
+        });
+        state.servers = nextList;
+        if (state.servers.length > 0 && !state.servers.some((s) => s.hostname === state.selectedHostname)) {
+          state.selectedHostname = state.servers[0].hostname;
+        }
+        renderAllServerUI();
+        saveToLocalStorage();
+      }
+
+      function renderServerSelect() {
+        const select = document.getElementById("serverSelect");
+        if (!select) return;
+
+        const currentVal = state.selectedHostname;
+        select.innerHTML = "";
+
+        const placeholderOpt = document.createElement("option");
+        placeholderOpt.value = "";
+        placeholderOpt.textContent = "-- 서버 선택 --";
+        select.appendChild(placeholderOpt);
+
+        state.servers.forEach((srv) => {
+          const opt = document.createElement("option");
+          opt.value = srv.hostname;
+          const st = getServerStatus(srv);
+          if (st === "completed") {
+            opt.textContent = `${srv.hostname} (완료)`;
+          } else if (st === "rejected") {
+            opt.textContent = `${srv.hostname} (반려)`;
+          } else {
+            opt.textContent = srv.hostname;
+          }
+          select.appendChild(opt);
+        });
+
+        const directOpt = document.createElement("option");
+        directOpt.value = DIRECT_VALUE;
+        directOpt.textContent = "[직접 입력]";
+        select.appendChild(directOpt);
+
+        if (currentVal === DIRECT_VALUE) {
+          select.value = DIRECT_VALUE;
+        } else if (state.servers.some((s) => s.hostname === currentVal)) {
+          select.value = currentVal;
+        } else {
+          select.value = "";
+        }
+
+        syncServerInputsWithSelection();
+      }
+
+      function syncServerInputsWithSelection() {
+        const select = document.getElementById("serverSelect");
+        const directRow = document.getElementById("directInputRow");
+        const hostnameInput = document.getElementById("serverHostname");
+        const ipInput = document.getElementById("serverIp");
+        const addBtn = document.getElementById("btnAddServer");
+        const summaryEl = document.getElementById("currentServerSummary");
+
+        if (!select || !ipInput) return;
+        const val = select.value;
+
+        if (val === DIRECT_VALUE) {
+          directRow?.classList.add("active");
+          ipInput.readOnly = false;
+          ipInput.value = "";
+          ipInput.placeholder = "신규 서버 IP 직접 입력 (예: 10.10.20.15)";
+          if (addBtn) addBtn.style.display = "inline-flex";
+          if (hostnameInput) {
+            hostnameInput.value = "";
+            hostnameInput.focus();
+          }
+          if (summaryEl) summaryEl.textContent = "직접 입력 중 (목록 추가 필요)";
+        } else {
+          directRow?.classList.remove("active");
+          ipInput.readOnly = true;
+          ipInput.placeholder = "서버 선택 시 자동 입력";
+          if (addBtn) addBtn.style.display = "none";
+
+          const found = state.servers.find((s) => s.hostname === val);
+          if (found) {
+            ipInput.value = found.ip;
+            if (summaryEl) {
+              const st = getServerStatus(found);
+              const meta = SERVER_STATUS_META[st];
+              if (st === "completed") {
+                summaryEl.textContent = `${found.hostname} [${found.ip}] — ${meta.label} (${found.checkedDate})`;
+              } else if (st === "rejected") {
+                summaryEl.textContent = `${found.hostname} [${found.ip}] — ${meta.label} (${found.note || "보완필요"})`;
+              } else {
+                summaryEl.textContent = `${found.hostname} [${found.ip}] — ${meta.label}`;
+              }
+            }
+          } else {
+            ipInput.value = "";
+            if (summaryEl) summaryEl.textContent = "미선택";
+          }
+        }
+      }
+
+      function renderChecklistTable() {
+        const tbody = document.getElementById("checklistTableBody");
+        const summaryText = document.getElementById("progressSummaryText");
+        const barFill = document.getElementById("progressBarFill");
+        const tabPill = document.getElementById("tabProgressPill");
+        if (!tbody) return;
+
+        const total = state.servers.length;
+        const doneCount = state.servers.filter((s) => getServerStatus(s) === "completed").length;
+        const percent = total > 0 ? Math.round((doneCount / total) * 100) : 0;
+
+        if (summaryText) summaryText.textContent = `${doneCount} / ${total}대 완료 (${percent}%)`;
+        if (barFill) barFill.style.width = `${percent}%`;
+        if (tabPill) tabPill.textContent = `${doneCount} / ${total}대`;
+
+        if (total === 0) {
+          tbody.innerHTML = `
+            <tr>
+              <td colspan="7" class="empty-state">
+                상단의 [서버 목록(.md) 불러오기]를 클릭하거나 [직접 입력]으로 서버를 추가해 주세요.
+              </td>
+            </tr>
+          `;
+          return;
+        }
+
+        tbody.innerHTML = "";
+        state.servers.forEach((srv, idx) => {
+          const tr = document.createElement("tr");
+
+          const tdNo = document.createElement("td");
+          tdNo.className = "text-center";
+          tdNo.textContent = String(idx + 1);
+
+          const tdHost = document.createElement("td");
+          tdHost.textContent = srv.hostname;
+          tdHost.style.fontWeight = "600";
+
+          const tdIp = document.createElement("td");
+          tdIp.textContent = srv.ip;
+
+          const tdStatus = document.createElement("td");
+          tdStatus.className = "text-center";
+          const st = getServerStatus(srv);
+          const meta = SERVER_STATUS_META[st];
+          const badge = document.createElement("span");
+          badge.className = `status-badge ${meta.badgeClass}`;
+          badge.textContent = meta.label;
+          tdStatus.appendChild(badge);
+
+          const tdDate = document.createElement("td");
+          tdDate.className = "text-center";
+          tdDate.textContent = srv.checkedDate || "-";
+
+          const tdNote = document.createElement("td");
+          const noteInput = document.createElement("input");
+          noteInput.type = "text";
+          noteInput.className = "field-input";
+          noteInput.value = srv.note || "";
+          noteInput.placeholder = "비고";
+          noteInput.style.padding = "3px 6px";
+          noteInput.style.fontSize = "12px";
+          noteInput.addEventListener("input", () => {
+            srv.note = noteInput.value;
+            saveToLocalStorage();
+          });
+          tdNote.appendChild(noteInput);
+
+          const tdAction = document.createElement("td");
+          tdAction.className = "text-center no-print";
+          const selectBtn = document.createElement("button");
+          selectBtn.type = "button";
+          selectBtn.className = "btn btn-sm btn-secondary";
+          selectBtn.textContent = "선택";
+          selectBtn.addEventListener("click", () => {
+            state.selectedHostname = srv.hostname;
+            renderServerSelect();
+            saveToLocalStorage();
+            switchTab("panelIndividual");
+            showToast(`${srv.hostname} 서버를 불러왔습니다.`);
+          });
+          tdAction.appendChild(selectBtn);
+
+          tr.append(tdNo, tdHost, tdIp, tdStatus, tdDate, tdNote, tdAction);
+          tbody.appendChild(tr);
+        });
+      }
+
+      function renderAllServerUI() {
+        renderServerSelect();
+        renderChecklistTable();
+        updateFooterDates();
+      }
+
+      /* 5. 파일 입출력 (servers.md / progress.md) */
+      function downloadMarkdownFile(filename, content) {
+        const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      async function handleLoadServers() {
+        if (window.showOpenFilePicker) {
+          try {
+            const [handle] = await window.showOpenFilePicker({
+              types: [
+                {
+                  description: "Markdown 파일 (.md)",
+                  accept: { "text/markdown": [".md", ".txt"] }
+                }
+              ],
+              multiple: false
+            });
+            const file = await handle.getFile();
+            const text = await file.text();
+            const parsed = parseServersMarkdown(text);
+            if (parsed.length === 0) {
+              alert("유효한 '호스트명 [IP]' 형식의 서버 항목을 찾지 못했습니다.");
+              return;
+            }
+            state.serverFileHandle = handle;
+            mergeServerList(parsed);
+            showToast(`서버 ${parsed.length}대를 불러왔습니다.`);
+            return;
+          } catch (err) {
+            if (err && err.name === "AbortError") return;
+            // file:// 프로토콜 등에서 차단된 경우 일반 input으로 fallback
+          }
+        }
+        document.getElementById("fileServersInput")?.click();
+      }
+
+      async function handleExportServers() {
+        if (state.servers.length === 0) {
+          alert("내보낼 서버 목록이 없습니다.");
+          return;
+        }
+        const content = state.servers.map((s) => `${s.hostname} [${s.ip}]`).join("\n") + "\n";
+
+        if (state.serverFileHandle && state.serverFileHandle.createWritable) {
+          try {
+            const writable = await state.serverFileHandle.createWritable();
+            await writable.write(content);
+            await writable.close();
+            showToast("원본 servers.md 파일에 직접 저장했습니다.");
+            return;
+          } catch (err) {
+            // 권한 거부 또는 미지원 시 다운로드로 fallback
+          }
+        }
+        downloadMarkdownFile("servers.md", content);
+        showToast("servers.md 파일을 다운로드했습니다.");
+      }
+
+      function serializeProgressMarkdown() {
+        const yearVal = document.getElementById("checkYear")?.value || "";
+        const periodVal = document.getElementById("checkPeriod")?.value || "";
+        const total = state.servers.length;
+        const done = state.servers.filter((s) => getServerStatus(s) === "completed").length;
+
+        const lines = [
+          "# 정기 서버 보안 점검 진행 현황",
+          `- 점검 기간: ${yearVal}년 ${periodVal}`,
+          `- 진행률: ${done} / ${total}대 완료`,
+          "",
+          "| 호스트명 | IP | 완료여부 | 점검일 | 비고 |",
+          "| --- | --- | --- | --- | --- |"
+        ];
+
+        state.servers.forEach((s) => {
+          const st = getServerStatus(s);
+          const statusText = SERVER_STATUS_META[st].mdText;
+          const date = s.checkedDate || "-";
+          const note = (s.note || "").replace(/\|/g, "/").replace(/\r?\n/g, " ");
+          lines.push(`| ${s.hostname} | ${s.ip} | ${statusText} | ${date} | ${note} |`);
+        });
+
+        return lines.join("\n") + "\n";
+      }
+
+      function parseProgressMarkdown(text) {
+        const lines = text.split(/\r?\n/);
+        const rows = [];
+        lines.forEach((line) => {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith("|")) return;
+          const cells = trimmed
+            .split("|")
+            .slice(1, -1)
+            .map((c) => c.trim());
+          if (cells.length < 5) return;
+          if (cells[0] === "호스트명" || /^[-:\s]+$/.test(cells[0])) return;
+
+          let status = "pending";
+          if (cells[2] === "완료") {
+            status = "completed";
+          } else if (cells[2] === "반려") {
+            status = "rejected";
+          }
+
+          rows.push({
+            hostname: cells[0],
+            ip: cells[1],
+            status,
+            completed: status === "completed",
+            checkedDate: cells[3] === "-" ? "" : cells[3],
+            note: cells[4] || ""
+          });
+        });
+        return rows;
+      }
+
+      function applyProgressRows(rows) {
+        if (state.servers.length === 0) {
+          state.servers = rows;
+          if (rows.length > 0) state.selectedHostname = rows[0].hostname;
+        } else {
+          const rowMap = new Map(rows.map((r) => [r.hostname, r]));
+          state.servers.forEach((srv) => {
+            const match = rowMap.get(srv.hostname);
+            if (match) {
+              srv.status = match.status;
+              srv.completed = match.completed;
+              srv.checkedDate = match.checkedDate;
+              srv.note = match.note;
+              rowMap.delete(srv.hostname);
+            }
+          });
+          rowMap.forEach((extra) => state.servers.push(extra));
+        }
+        renderAllServerUI();
+        saveToLocalStorage();
+      }
+
+      /* 6. 탭 전환 */
+      function switchTab(panelId) {
+        document.querySelectorAll(".view-tab").forEach((tab) => {
+          tab.classList.toggle("active", tab.dataset.target === panelId);
+        });
+        document.querySelectorAll(".view-panel").forEach((panel) => {
+          panel.classList.toggle("active", panel.id === panelId);
+        });
+      }
+
+      /* 7. 점검자 서명 캔버스 초기화 */
+      function initSignatureCanvas() {
+        const canvas = document.getElementById("inspectorSignCanvas");
+        const placeholder = document.getElementById("signPlaceholder");
+        const clearBtn = document.getElementById("btnClearSign");
+        if (!canvas) return;
+
+        const ctx = canvas.getContext("2d");
+        let isDrawing = false;
+        let hasSigned = false;
+
+        function resizeCanvas() {
+          const rect = canvas.getBoundingClientRect();
+          if (rect.width === 0 || rect.height === 0) return;
+
+          let snapshot = null;
+          if (hasSigned && canvas.width > 0 && canvas.height > 0) {
+            snapshot = canvas.toDataURL();
+          }
+
+          const dpr = window.devicePixelRatio || 1;
+          canvas.width = Math.round(rect.width * dpr);
+          canvas.height = Math.round(rect.height * dpr);
+
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.strokeStyle = "#0f172a";
+          ctx.lineWidth = 2.2;
+
+          if (snapshot) {
+            const img = new Image();
+            img.onload = function () {
+              ctx.drawImage(img, 0, 0, rect.width, rect.height);
+            };
+            img.src = snapshot;
+          }
+        }
+
+        function getPoint(e) {
+          const rect = canvas.getBoundingClientRect();
+          return {
+            x: e.clientX - rect.left,
+            y: e.clientY - rect.top
+          };
+        }
+
+        function startDraw(e) {
+          e.preventDefault();
+          canvas.setPointerCapture(e.pointerId);
+          isDrawing = true;
+          const pt = getPoint(e);
+          ctx.beginPath();
+          ctx.moveTo(pt.x, pt.y);
+          ctx.lineTo(pt.x + 0.01, pt.y + 0.01);
+          ctx.stroke();
+
+          if (!hasSigned) {
+            hasSigned = true;
+            if (placeholder) placeholder.style.display = "none";
+          }
+        }
+
+        function moveDraw(e) {
+          if (!isDrawing) return;
+          e.preventDefault();
+          const pt = getPoint(e);
+          ctx.lineTo(pt.x, pt.y);
+          ctx.stroke();
+        }
+
+        function endDraw(e) {
+          if (!isDrawing) return;
+          isDrawing = false;
+          if (canvas.hasPointerCapture(e.pointerId)) {
+            canvas.releasePointerCapture(e.pointerId);
+          }
+        }
+
+        function clearSignature() {
+          const rect = canvas.getBoundingClientRect();
+          ctx.clearRect(0, 0, rect.width, rect.height);
+          hasSigned = false;
+          if (placeholder) placeholder.style.display = "flex";
+        }
+
+        canvas.addEventListener("pointerdown", startDraw);
+        canvas.addEventListener("pointermove", moveDraw);
+        canvas.addEventListener("pointerup", endDraw);
+        canvas.addEventListener("pointercancel", endDraw);
+
+        if (clearBtn) {
+          clearBtn.addEventListener("click", clearSignature);
+        }
+
+        window.addEventListener("resize", resizeCanvas);
+        resizeCanvas();
+      }
+
+      /* 8. netstat & iptables 자동 파싱 및 교차 검증 표 */
+      function parseNetstatOutput(text) {
+        const lines = text.split(/\r?\n/);
+        const results = [];
+        const seen = new Set();
+
+        lines.forEach((line) => {
+          const trimmed = line.trim();
+          if (!trimmed) return;
+          const tokens = trimmed.split(/\s+/);
+          const rawProto = tokens[0].toLowerCase();
+          if (!/^(tcp|udp)6?$/.test(rawProto)) return;
+
+          const proto = rawProto.startsWith("tcp") ? "TCP" : "UDP";
+          const localAddr = tokens[3] || "";
+          const lastColonIdx = localAddr.lastIndexOf(":");
+          if (lastColonIdx === -1) return;
+
+          const bindHost = localAddr.slice(0, lastColonIdx).replace(/^\[|\]$/g, "");
+          const port = localAddr.slice(lastColonIdx + 1);
+          if (!/^\d+$/.test(port)) return;
+
+          // PID/Program 찾기 (보통 마지막 토큰 또는 '/' 포함 토큰)
+          let process = "-";
+          for (let i = tokens.length - 1; i >= 4; i--) {
+            if (tokens[i].includes("/") || tokens[i] === "-") {
+              if (!/^(LISTEN|ESTABLISHED|TIME_WAIT|CLOSE_WAIT)$/i.test(tokens[i])) {
+                process = tokens[i];
+                break;
+              }
+            }
+          }
+
+          const isLoopback = bindHost === "127.0.0.1" || bindHost === "::1";
+          const key = `${proto}:${port}:${process}`;
+          if (seen.has(key)) return;
+          seen.add(key);
+
+          results.push({ proto, port, process, isLoopback });
+        });
+
+        return results;
+      }
+
+      function parseIptablesOutput(text) {
+        const lines = text.split(/\r?\n/);
+        const rules = [];
+        let currentChain = "INPUT";
+        let inputPolicy = "UNKNOWN";
+        let isVerbose = true;
+
+        lines.forEach((line) => {
+          const trimmed = line.trim();
+          if (!trimmed) return;
+
+          const chainMatch = trimmed.match(/^Chain\s+(\S+)\s+\(policy\s+(\S+)/i);
+          if (chainMatch) {
+            currentChain = chainMatch[1].toUpperCase();
+            if (currentChain === "INPUT") {
+              inputPolicy = chainMatch[2].toUpperCase();
+            }
+            return;
+          }
+
+          if (/^pkts\s+bytes\s+target/i.test(trimmed)) {
+            isVerbose = true;
+            return;
+          }
+          if (/^target\s+prot\s+opt/i.test(trimmed)) {
+            isVerbose = false;
+            return;
+          }
+
+          if (currentChain !== "INPUT") return;
+
+          const tokens = trimmed.split(/\s+/);
+          let target, prot, inIface, source, extraStartIdx;
+
+          if (isVerbose && /^\d+[KMG]?$/i.test(tokens[0])) {
+            if (tokens.length < 9) return;
+            target = tokens[2].toUpperCase();
+            prot = tokens[3].toUpperCase();
+            inIface = tokens[5];
+            source = tokens[7];
+            extraStartIdx = 9;
+          } else {
+            if (tokens.length < 5) return;
+            target = tokens[0].toUpperCase();
+            prot = tokens[1].toUpperCase();
+            inIface = "";
+            source = tokens[3];
+            extraStartIdx = 5;
+          }
+
+          if (target !== "ACCEPT") return;
+          if (inIface === "lo") return;
+
+          if (prot === "6") prot = "TCP";
+          if (prot === "17") prot = "UDP";
+
+          const extra = tokens.slice(extraStartIdx).join(" ");
+          const ports = [];
+
+          // dpt:22
+          const dptMatches = extra.match(/dpt:(\d+)/g);
+          if (dptMatches) {
+            dptMatches.forEach((m) => ports.push(m.split(":")[1]));
+          }
+
+          // dpts:8000:8010
+          const dptsMatch = extra.match(/dpts:(\d+:\d+)/);
+          if (dptsMatch) {
+            ports.push(dptsMatch[1]);
+          }
+
+          // multiport dports 80,443
+          const multiMatch = extra.match(/dports\s+([\d,:]+)/);
+          if (multiMatch) {
+            multiMatch[1].split(",").forEach((p) => {
+              if (p.trim()) ports.push(p.trim());
+            });
+          }
+
+          rules.push({ prot, source, ports });
+        });
+
+        return { rules, inputPolicy };
+      }
+
+      function portMatchesRule(port, rulePorts) {
+        if (rulePorts.length === 0) return true;
+        const pNum = Number(port);
+        return rulePorts.some((rp) => {
+          if (rp.includes(":")) {
+            const [start, end] = rp.split(":").map(Number);
+            return pNum >= start && pNum <= end;
+          }
+          return rp === port;
+        });
+      }
+
+      function buildCrossCheckedRows(netstatText, iptablesText) {
+        const openPorts = parseNetstatOutput(netstatText);
+        const { rules, inputPolicy } = parseIptablesOutput(iptablesText);
+        const rows = [];
+        const matchedRuleIndices = new Set();
+
+        openPorts.forEach((item) => {
+          const matchedSources = [];
+          rules.forEach((rule, idx) => {
+            const protoMatch = rule.prot === item.proto || rule.prot === "ALL";
+            if (protoMatch && portMatchesRule(item.port, rule.ports)) {
+              matchedRuleIndices.add(idx);
+              if (!matchedSources.includes(rule.source)) {
+                matchedSources.push(rule.source);
+              }
+            }
+          });
+
+          let sourceText = "";
+          if (matchedSources.length > 0) {
+            sourceText = matchedSources.join(", ");
+          } else if (item.isLoopback) {
+            sourceText = "127.0.0.1 (로컬 전용)";
+          } else if (inputPolicy === "DROP" || inputPolicy === "REJECT") {
+            sourceText = "차단됨 (허용 규칙 없음)";
+          } else {
+            sourceText = "0.0.0.0/0 (정책 미설정/전체허용)";
+          }
+
+          rows.push({
+            proto: item.proto,
+            port: item.port,
+            process: item.process,
+            source: sourceText,
+            ticket: "",
+            review: "유지",
+            action: ""
+          });
+        });
+
+        // netstat에는 없지만 iptables INPUT에 남아있는 포트별 허용 규칙 (미사용 ACL 점검용)
+        rules.forEach((rule, idx) => {
+          if (matchedRuleIndices.has(idx) || rule.ports.length === 0) return;
+          rule.ports.forEach((p) => {
+            rows.push({
+              proto: rule.prot === "ALL" ? "TCP/UDP" : rule.prot,
+              port: p,
+              process: "(미사용/리슨없음)",
+              source: rule.source,
+              ticket: "",
+              review: "삭제대상",
+              action: ""
+            });
+          });
+        });
+
+        return rows;
+      }
+
+      function isAclRowWarning(row) {
+        const src = (row.source || "").trim();
+        const isLocalOnly = src.startsWith("127.0.0.1 (로컬 전용)") || src.startsWith("차단됨");
+        const isOpenToAll = !isLocalOnly && (src.includes("0.0.0.0/0") || src.includes("::/0"));
+        const noTicket = !(row.ticket || "").trim();
+        return isOpenToAll || noTicket;
+      }
+
+      function autoResizeTextarea(el) {
+        if (!el) return;
+        el.style.height = "auto";
+        el.style.height = `${el.scrollHeight}px`;
+      }
+
+      function resizeAllAclTextareas() {
+        document.querySelectorAll(".acl-cell-textarea").forEach(autoResizeTextarea);
+        const opinionEl = document.getElementById("aclSummaryOpinion");
+        if (opinionEl) autoResizeTextarea(opinionEl);
+      }
+
+      function renderAclTable() {
+        const tbody = document.getElementById("aclTableBody");
+        if (!tbody) return;
+
+        if (state.aclRows.length === 0) {
+          tbody.innerHTML = `
+            <tr>
+              <td colspan="8" class="empty-state">
+                상단 입력창에 <code>netstat -tulnp</code> 및 <code>iptables -L -n -v</code> 결과를 붙여넣고 [데이터 분석 및 표 생성]을 클릭하거나 [+ 행 수동 추가]를 눌러주세요.
+              </td>
+            </tr>
+          `;
+          renderRemovedPortsBox();
+          return;
+        }
+
+        const visibleRows = state.aclRows
+          .map((row, idx) => ({ row, idx }))
+          .filter(({ row }) => !(state.filterDiffOnly && row.diffStatus === "same"));
+
+        if (visibleRows.length === 0) {
+          tbody.innerHTML = `
+            <tr>
+              <td colspan="8" class="empty-state">
+                변경된 항목([신규] 또는 [IP변경])이 없습니다. 필터 체크박스를 해제하면 전체 항목을 볼 수 있습니다.
+              </td>
+            </tr>
+          `;
+          renderRemovedPortsBox();
+          return;
+        }
+
+        tbody.innerHTML = "";
+        visibleRows.forEach(({ row, idx }) => {
+          const tr = document.createElement("tr");
+          if (isAclRowWarning(row)) {
+            tr.classList.add("row-warning");
+          }
+          if (row.diffStatus === "new") {
+            tr.classList.add("row-diff-new");
+          } else if (row.diffStatus === "changed") {
+            tr.classList.add("row-diff-changed");
+          }
+
+          const syncWarningClass = () => {
+            tr.classList.toggle("row-warning", isAclRowWarning(row));
+          };
+
+          const createTextareaCell = (key, placeholder) => {
+            const td = document.createElement("td");
+            const textarea = document.createElement("textarea");
+            textarea.rows = 1;
+            textarea.className = "acl-cell-textarea";
+            textarea.value = row[key] || "";
+            textarea.placeholder = placeholder;
+            textarea.addEventListener("input", () => {
+              row[key] = textarea.value;
+              autoResizeTextarea(textarea);
+              syncWarningClass();
+              saveToLocalStorage();
+            });
+            td.appendChild(textarea);
+            return td;
+          };
+
+          // 1. 프로토콜 (+ 비교 배지)
+          const tdProto = createTextareaCell("proto", "TCP");
+          if (row.diffStatus === "new" || row.diffStatus === "changed" || row.diffStatus === "same") {
+            const diffBadge = document.createElement("span");
+            if (row.diffStatus === "new") {
+              diffBadge.className = "diff-badge diff-badge-new";
+              diffBadge.textContent = "[신규]";
+            } else if (row.diffStatus === "changed") {
+              diffBadge.className = "diff-badge diff-badge-changed";
+              diffBadge.textContent = "[IP변경]";
+            } else {
+              diffBadge.className = "diff-badge diff-badge-same";
+              diffBadge.textContent = "[유지]";
+            }
+            tdProto.appendChild(diffBadge);
+          }
+
+          // 2. 포트 번호
+          const tdPort = createTextareaCell("port", "22");
+          // 3. 실행 프로세스
+          const tdProc = createTextareaCell("process", "1234/sshd");
+          // 4. 방화벽 허용 IP(Source) (+ 이전 IP 표시)
+          const tdSrc = createTextareaCell("source", "10.10.0.0/16");
+          if (row.diffStatus === "changed" && row.prevSource) {
+            const prevHint = document.createElement("div");
+            prevHint.className = "prev-ip-hint";
+            prevHint.textContent = `이전 IP: ${row.prevSource}`;
+            tdSrc.appendChild(prevHint);
+          }
+          // 5. 등록 사유 / 증적 참조 (+ 증적 첨부 버튼)
+          const tdTicket = createTextareaCell("ticket", "예: 배치 서버 연동용, [증적 #1]");
+          const ticketTextarea = tdTicket.querySelector("textarea");
+          const attachWrap = document.createElement("div");
+          attachWrap.className = "acl-attach-wrap no-print";
+
+          const rowFileInput = document.createElement("input");
+          rowFileInput.type = "file";
+          rowFileInput.accept = "image/*";
+          rowFileInput.multiple = true;
+          rowFileInput.hidden = true;
+
+          const attachBtn = document.createElement("button");
+          attachBtn.type = "button";
+          attachBtn.className = "btn btn-xs btn-secondary";
+          attachBtn.textContent = "+ 증적 첨부";
+          attachBtn.addEventListener("click", () => {
+            rowFileInput.click();
+          });
+
+          rowFileInput.addEventListener("change", (e) => {
+            const files = e.target.files;
+            if (files && files.length > 0) {
+              handleEvidenceFiles(files, (evidenceNum) => {
+                if (!ticketTextarea) return;
+                const current = ticketTextarea.value.trimEnd();
+                ticketTextarea.value = current
+                  ? `${current}\n[증적 #${evidenceNum}]`
+                  : `[증적 #${evidenceNum}]`;
+                row.ticket = ticketTextarea.value;
+                autoResizeTextarea(ticketTextarea);
+                syncWarningClass();
+                saveToLocalStorage();
+              });
+            }
+            e.target.value = "";
+          });
+
+          attachWrap.append(attachBtn, rowFileInput);
+          tdTicket.appendChild(attachWrap);
+
+          // 6. 적정성 검토(유지/삭제대상)
+          const tdReview = document.createElement("td");
+          const select = document.createElement("select");
+          select.className = "field-select";
+          ["유지", "삭제대상", "검토필요"].forEach((optVal) => {
+            const opt = document.createElement("option");
+            opt.value = optVal;
+            opt.textContent = optVal;
+            select.appendChild(opt);
+          });
+          select.value = row.review || "유지";
+          select.addEventListener("change", () => {
+            row.review = select.value;
+            saveToLocalStorage();
+          });
+          tdReview.appendChild(select);
+
+          // 7. 조치 내역 및 조치일
+          const tdActionNote = createTextareaCell("action", "예: 2026-12-28 삭제");
+
+          // 8. 삭제 버튼 (.no-print)
+          const tdDel = document.createElement("td");
+          tdDel.className = "text-center no-print";
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "btn btn-sm btn-danger-outline";
+          delBtn.textContent = "삭제";
+          delBtn.addEventListener("click", () => {
+            state.aclRows.splice(idx, 1);
+            renderAclTable();
+            saveToLocalStorage();
+          });
+          tdDel.appendChild(delBtn);
+
+          tr.append(tdProto, tdPort, tdProc, tdSrc, tdTicket, tdReview, tdActionNote, tdDel);
+          tbody.appendChild(tr);
+        });
+
+        renderRemovedPortsBox();
+        requestAnimationFrame(resizeAllAclTextareas);
+      }
+
+      /* 8-2. 이전 점검 데이터(.md) 저장 / 비교 */
+      function renderRemovedPortsBox() {
+        const box = document.getElementById("removedPortsBox");
+        const list = document.getElementById("removedPortsList");
+        if (!box || !list) return;
+
+        if (!state.removedAclRows || state.removedAclRows.length === 0) {
+          box.classList.remove("active");
+          list.innerHTML = "";
+          return;
+        }
+
+        box.classList.add("active");
+        list.innerHTML = "";
+        state.removedAclRows.forEach((r) => {
+          const li = document.createElement("li");
+          const reasonPart = r.ticket ? ` — 이전 사유: ${r.ticket.replace(/\r?\n/g, " ")}` : "";
+          li.textContent = `[${r.proto}:${r.port}] ${r.process || "-"} | 이전 허용 IP: ${r.source || "-"}${reasonPart}`;
+          list.appendChild(li);
+        });
+      }
+
+      function getCurrentServerIdentity() {
+        const selectVal = document.getElementById("serverSelect")?.value;
+        const directHost = document.getElementById("serverHostname")?.value?.trim();
+        const hostname =
+          selectVal && selectVal !== DIRECT_VALUE ? selectVal : directHost || "server_acl";
+        const ip = document.getElementById("serverIp")?.value?.trim() || "0.0.0.0";
+        const sanitize = (v) => String(v || "").replace(/[\\/:*?"<>|\s]+/g, "_");
+        return {
+          hostname,
+          ip,
+          safeHost: sanitize(hostname),
+          safeIp: sanitize(ip)
+        };
+      }
+
+      function serializeAclMarkdown() {
+        const { hostname, safeHost, safeIp } = getCurrentServerIdentity();
+        const yearVal = document.getElementById("checkYear")?.value || getTodayStr().slice(0, 4);
+        const periodVal = document.getElementById("checkPeriod")?.value || "정기";
+
+        const escapeCell = (val) =>
+          String(val || "")
+            .replace(/\|/g, "/")
+            .replace(/\r?\n/g, "<br>");
+
+        const lines = [
+          `# ${hostname} ACL 및 오픈 포트 점검 표 (${yearVal}년 ${periodVal})`,
+          `- 점검일: ${document.getElementById("checkDate")?.value || getTodayStr()}`,
+          "",
+          "| 프로토콜 | 포트 번호 | 실행 프로세스 | 방화벽 허용 IP(Source) | 등록 사유 / 증적 참조 | 적정성 검토 | 조치 내역 및 조치일 |",
+          "| --- | --- | --- | --- | --- | --- | --- |"
+        ];
+
+        state.aclRows.forEach((r) => {
+          lines.push(
+            `| ${escapeCell(r.proto)} | ${escapeCell(r.port)} | ${escapeCell(r.process)} | ${escapeCell(r.source)} | ${escapeCell(r.ticket)} | ${escapeCell(r.review)} | ${escapeCell(r.action)} |`
+          );
+        });
+
+        return {
+          filename: `${safeHost}_${safeIp}_${yearVal}_${periodVal}.md`,
+          content: lines.join("\n") + "\n"
+        };
+      }
+
+      function parseAclMarkdown(text) {
+        const lines = text.split(/\r?\n/);
+        const rows = [];
+        const unescapeCell = (val) => val.replace(/<br\s*\/?>/gi, "\n").trim();
+
+        lines.forEach((line) => {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith("|")) return;
+          const cells = trimmed.split("|").slice(1, -1).map((c) => c.trim());
+          if (cells.length < 6) return;
+          if (cells[0] === "프로토콜" || /^[-:\s]+$/.test(cells[0])) return;
+
+          rows.push({
+            proto: unescapeCell(cells[0]),
+            port: unescapeCell(cells[1]),
+            process: unescapeCell(cells[2]),
+            source: unescapeCell(cells[3]),
+            ticket: unescapeCell(cells[4]),
+            review: unescapeCell(cells[5]) || "유지",
+            action: cells[6] ? unescapeCell(cells[6]) : ""
+          });
+        });
+
+        return rows;
+      }
+
+      function makeAclCompareKey(row) {
+        const p = (row.proto || "").trim().toUpperCase();
+        const port = (row.port || "").trim();
+        const proc = (row.process || "").trim();
+        return `${p}|${port}|${proc}`;
+      }
+
+      function compareAclWithPrevious(prevRows) {
+        const prevMap = new Map();
+        prevRows.forEach((pr) => {
+          const key = makeAclCompareKey(pr);
+          if (!prevMap.has(key)) prevMap.set(key, []);
+          prevMap.get(key).push(pr);
+        });
+
+        let newCount = 0;
+        let changedCount = 0;
+        let sameCount = 0;
+
+        state.aclRows.forEach((row) => {
+          const key = makeAclCompareKey(row);
+          const bucket = prevMap.get(key);
+          if (!bucket || bucket.length === 0) {
+            row.diffStatus = "new";
+            row.prevSource = "";
+            newCount++;
+            return;
+          }
+
+          const prev = bucket.shift();
+          const curSrc = (row.source || "").trim();
+          const prevSrc = (prev.source || "").trim();
+
+          if (curSrc === prevSrc) {
+            row.diffStatus = "same";
+            row.prevSource = "";
+            if (!row.ticket.trim() && prev.ticket) {
+              row.ticket = prev.ticket;
+            }
+            sameCount++;
+          } else {
+            row.diffStatus = "changed";
+            row.prevSource = prev.source || "";
+            changedCount++;
+          }
+        });
+
+        const removed = [];
+        prevMap.forEach((bucket) => {
+          bucket.forEach((pr) => removed.push(pr));
+        });
+        state.removedAclRows = removed;
+
+        renderAclTable();
+        saveToLocalStorage();
+        showToast(
+          `비교 완료 — 신규 ${newCount}건, IP변경 ${changedCount}건, 유지 ${sameCount}건, 종료/삭제 ${removed.length}건`
+        );
+      }
+
+      /* 8-3. 폴더 단위 자동 읽기/저장 (File System Access API) */
+      function getProgressFilename() {
+        const yearVal = (document.getElementById("checkYear")?.value || getTodayStr().slice(0, 4)).trim();
+        const periodVal = (document.getElementById("checkPeriod")?.value || "정기").trim();
+        const safePeriod = periodVal.replace(/[\\/:*?"<>|\s]+/g, "_");
+        return `progress_${yearVal}_${safePeriod}.md`;
+      }
+
+      async function loadProgressFromDirectory(dirHandle) {
+        if (!dirHandle) return 0;
+        const filename = getProgressFilename();
+        try {
+          const fileHandle = await dirHandle.getFileHandle(filename);
+          const file = await fileHandle.getFile();
+          const text = await file.text();
+          const rows = parseProgressMarkdown(text);
+          if (rows.length > 0) {
+            applyProgressRows(rows);
+            return rows.length;
+          }
+        } catch (err) {
+          // 파일이 아직 존재하지 않으면 무시
+        }
+        return 0;
+      }
+
+      async function saveProgressToDirectoryOrDownload(isExplicitSaveButton = false) {
+        if (state.servers.length === 0) return false;
+        const filename = getProgressFilename();
+        const content = serializeProgressMarkdown();
+
+        if (state.currentDirHandle) {
+          try {
+            const fileHandle = await state.currentDirHandle.getFileHandle(filename, { create: true });
+            const writable = await fileHandle.createWritable();
+            await writable.write(content);
+            await writable.close();
+            if (isExplicitSaveButton) {
+              showToast(`작업 폴더(${state.currentDirHandle.name})에 ${filename} 저장 완료`);
+            }
+            return true;
+          } catch (err) {
+            // 직접 저장 실패 시 명시적 버튼 클릭이면 다운로드로 폴백
+          }
+        }
+
+        if (isExplicitSaveButton) {
+          downloadMarkdownFile(filename, content);
+          showToast(`${filename} 파일을 다운로드했습니다.`);
+          return true;
+        }
+        return false;
+      }
+
+      async function syncChecklistFromCurrentDirectory(dirHandle) {
+        if (!dirHandle || state.servers.length === 0) return 0;
+        const mdFiles = [];
+        for await (const [name, handle] of dirHandle.entries()) {
+          if (handle.kind === "file" && name.toLowerCase().endsWith(".md")) {
+            if (name === "servers.md" || /^progress(_.*)?\.md$/i.test(name)) continue;
+            mdFiles.push({ name, handle });
+          }
+        }
+
+        let syncedCount = 0;
+        for (const srv of state.servers) {
+          const safeHost = srv.hostname.replace(/[\\/:*?"<>|\s]+/g, "_");
+          const safeIp = srv.ip.replace(/[\\/:*?"<>|\s]+/g, "_");
+          const matched = mdFiles.find(
+            (f) => f.name.startsWith(`${safeHost}_${safeIp}_`) || f.name.startsWith(`${safeHost}_`)
+          );
+          if (matched) {
+            if (getServerStatus(srv) !== "rejected") {
+              srv.status = "completed";
+              srv.completed = true;
+            }
+            if (!srv.checkedDate) {
+              try {
+                const file = await matched.handle.getFile();
+                const d = new Date(file.lastModified);
+                const yyyy = d.getFullYear();
+                const mm = String(d.getMonth() + 1).padStart(2, "0");
+                const dd = String(d.getDate()).padStart(2, "0");
+                srv.checkedDate = `${yyyy}-${mm}-${dd}`;
+              } catch (e) {
+                srv.checkedDate = getTodayStr();
+              }
+            }
+            syncedCount++;
+          }
+        }
+
+        renderAllServerUI();
+        saveToLocalStorage();
+        return syncedCount;
+      }
+
+      async function autoCompareWithPrevDirectory() {
+        if (!state.prevDirHandle || state.aclRows.length === 0) return false;
+        const { safeHost, safeIp } = getCurrentServerIdentity();
+        if (!safeHost || safeHost === "server_acl") return false;
+
+        let targetHandle = null;
+        try {
+          for await (const [name, handle] of state.prevDirHandle.entries()) {
+            if (handle.kind !== "file" || !name.toLowerCase().endsWith(".md")) continue;
+            if (name.includes(`${safeHost}_${safeIp}`)) {
+              targetHandle = handle;
+              break;
+            }
+          }
+          if (!targetHandle) {
+            for await (const [name, handle] of state.prevDirHandle.entries()) {
+              if (handle.kind !== "file" || !name.toLowerCase().endsWith(".md")) continue;
+              if (name.startsWith(`${safeHost}_`)) {
+                targetHandle = handle;
+                break;
+              }
+            }
+          }
+          if (!targetHandle) return false;
+
+          const file = await targetHandle.getFile();
+          const text = await file.text();
+          const prevRows = parseAclMarkdown(text);
+          if (prevRows.length === 0) return false;
+
+          compareAclWithPrevious(prevRows);
+          return true;
+        } catch (err) {
+          return false;
+        }
+      }
+
+      /* 9. 증적 캡처 이미지 첨부 (4단계) */
+      function syncTicketReferencesAfterEvidenceDelete(deletedNum) {
+        const removePattern = new RegExp(`\\[증적\\s*#\\s*${deletedNum}\\]`, "g");
+        const shiftPattern = /\[증적\s*#\s*(\d+)\]/g;
+
+        state.aclRows.forEach((row) => {
+          if (!row.ticket) return;
+          let updated = row.ticket.replace(removePattern, "");
+          updated = updated.replace(shiftPattern, (match, numStr) => {
+            const n = Number(numStr);
+            return n > deletedNum ? `[증적 #${n - 1}]` : match;
+          });
+          updated = updated
+            .split(/\r?\n/)
+            .map((line) => line.replace(/\s{2,}/g, " ").trim())
+            .filter((line) => line.length > 0)
+            .join("\n");
+          row.ticket = updated;
+        });
+      }
+
+      function renderEvidenceGallery() {
+        const grid = document.getElementById("evidenceGrid");
+        if (!grid) return;
+
+        if (state.evidenceImages.length === 0) {
+          grid.innerHTML = "";
+          return;
+        }
+
+        grid.innerHTML = "";
+        state.evidenceImages.forEach((item, idx) => {
+          const card = document.createElement("div");
+          card.className = "evidence-card";
+
+          const header = document.createElement("div");
+          header.className = "evidence-card-header no-print";
+
+          const nameSpan = document.createElement("span");
+          nameSpan.className = "evidence-filename";
+          nameSpan.textContent = item.name || `캡처 이미지 ${idx + 1}`;
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "btn btn-xs btn-danger-outline";
+          delBtn.textContent = "삭제";
+          delBtn.addEventListener("click", () => {
+            const deletedNum = idx + 1;
+            state.evidenceImages.splice(idx, 1);
+            syncTicketReferencesAfterEvidenceDelete(deletedNum);
+            renderEvidenceGallery();
+            renderAclTable();
+            saveToLocalStorage();
+            showToast(`[증적 #${deletedNum}]을(를) 삭제하고 표의 참조 번호를 동기화했습니다.`);
+          });
+
+          header.append(nameSpan, delBtn);
+
+          const imgWrap = document.createElement("div");
+          imgWrap.className = "evidence-img-wrap";
+          const img = document.createElement("img");
+          img.className = "evidence-img";
+          img.src = item.dataUrl;
+          img.alt = item.caption || `증적 #${idx + 1}`;
+          imgWrap.appendChild(img);
+
+          const captionRow = document.createElement("div");
+          captionRow.className = "evidence-caption-row";
+
+          const badge = document.createElement("span");
+          badge.className = "evidence-index-badge";
+          badge.textContent = `[증적 #${idx + 1}]`;
+
+          const captionInput = document.createElement("input");
+          captionInput.type = "text";
+          captionInput.className = "field-input";
+          captionInput.value = item.caption || "";
+          captionInput.placeholder = `설명 입력 (예: netstat -tulnp 실행 결과)`;
+          captionInput.ariaLabel = `증적 #${idx + 1} 설명`;
+          captionInput.addEventListener("input", () => {
+            item.caption = captionInput.value;
+            img.alt = captionInput.value || `증적 #${idx + 1}`;
+            saveToLocalStorage();
+          });
+
+          captionRow.append(badge, captionInput);
+          card.append(header, imgWrap, captionRow);
+          grid.appendChild(card);
+        });
+      }
+
+      function handleEvidenceFiles(fileList, onEachAdded) {
+        const files = Array.from(fileList || []).filter((f) => f.type.startsWith("image/"));
+        if (files.length === 0) {
+          alert("이미지 파일(PNG, JPG 등)만 첨부할 수 있습니다.");
+          return;
+        }
+
+        let loadedCount = 0;
+        files.forEach((file) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            state.evidenceImages.push({
+              id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+              name: file.name,
+              dataUrl: String(reader.result || ""),
+              caption: ""
+            });
+            const evidenceNum = state.evidenceImages.length;
+            if (typeof onEachAdded === "function") {
+              onEachAdded(evidenceNum, file.name);
+            }
+            loadedCount++;
+            if (loadedCount === files.length) {
+              renderEvidenceGallery();
+              saveToLocalStorage();
+              showToast(`증적 이미지 ${files.length}장을 첨부했습니다.`);
+            }
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      /* 10. 이벤트 바인딩 */
+      function initEvents() {
+        // 탭 전환
+        document.querySelectorAll(".view-tab").forEach((tab) => {
+          tab.addEventListener("click", () => switchTab(tab.dataset.target));
+        });
+
+        // 서버 Select 변경
+        const serverSelect = document.getElementById("serverSelect");
+        serverSelect?.addEventListener("change", () => {
+          state.selectedHostname = serverSelect.value;
+          syncServerInputsWithSelection();
+          saveToLocalStorage();
+        });
+
+        // 신규 서버 목록에 추가
+        document.getElementById("btnAddServer")?.addEventListener("click", () => {
+          const hostnameEl = document.getElementById("serverHostname");
+          const ipEl = document.getElementById("serverIp");
+          const hostname = (hostnameEl?.value || "").trim();
+          const ip = (ipEl?.value || "").trim();
+
+          if (!hostname || !ip) {
+            alert("신규 호스트명과 IP를 모두 입력해 주세요.");
+            return;
+          }
+          if (/[\[\]\s]/.test(hostname)) {
+            alert("호스트명에는 공백이나 대괄호([, ])를 포함할 수 없습니다.");
+            return;
+          }
+
+          const existing = state.servers.find((s) => s.hostname === hostname);
+          if (existing) {
+            existing.ip = ip;
+            showToast(`기존 서버(${hostname})의 IP를 업데이트했습니다.`);
+          } else {
+            state.servers.push({
+              hostname,
+              ip,
+              completed: false,
+              checkedDate: "",
+              note: ""
+            });
+            showToast(`${hostname} [${ip}] 서버를 목록에 추가했습니다.`);
+          }
+
+          state.selectedHostname = hostname;
+          renderAllServerUI();
+          saveToLocalStorage();
+        });
+
+        // 이 서버 점검 완료 체크
+        document.getElementById("btnMarkServerDone")?.addEventListener("click", async () => {
+          const selectVal = document.getElementById("serverSelect")?.value;
+          if (!selectVal || selectVal === DIRECT_VALUE) {
+            alert("먼저 점검할 서버를 선택하거나 [서버 목록에 추가]를 완료해 주세요.");
+            return;
+          }
+          const target = state.servers.find((s) => s.hostname === selectVal);
+          if (!target) return;
+
+          target.status = "completed";
+          target.completed = true;
+          target.checkedDate = getTodayStr();
+          renderAllServerUI();
+          saveToLocalStorage();
+          const savedToDir = await saveProgressToDirectoryOrDownload(false);
+          showToast(
+            savedToDir
+              ? `${target.hostname} 점검 완료 처리 및 ${getProgressFilename()} 자동 저장`
+              : `${target.hostname} 점검 완료 처리 (${target.checkedDate})`
+          );
+        });
+
+        // 반려(보완필요) 처리
+        document.getElementById("btnMarkServerReject")?.addEventListener("click", async () => {
+          const selectVal = document.getElementById("serverSelect")?.value;
+          if (!selectVal || selectVal === DIRECT_VALUE) {
+            alert("먼저 반려 처리할 서버를 선택하거나 [서버 목록에 추가]를 완료해 주세요.");
+            return;
+          }
+          const target = state.servers.find((s) => s.hostname === selectVal);
+          if (!target) return;
+
+          const reason = prompt("반려(보완필요) 사유를 입력하세요:", target.note || "");
+          if (reason === null) return;
+          const trimmedReason = reason.trim();
+          if (!trimmedReason) {
+            alert("반려 사유를 입력해 주세요.");
+            return;
+          }
+
+          target.status = "rejected";
+          target.completed = false;
+          target.checkedDate = getTodayStr();
+          target.note = trimmedReason;
+          renderAllServerUI();
+          saveToLocalStorage();
+          const savedToDir = await saveProgressToDirectoryOrDownload(false);
+          showToast(
+            savedToDir
+              ? `${target.hostname} 반려 처리 및 ${getProgressFilename()} 자동 저장`
+              : `${target.hostname} 반려(보완필요) 처리되었습니다.`
+          );
+        });
+
+        // 서버 목록 불러오기 / 내보내기
+        document.getElementById("btnLoadServers")?.addEventListener("click", handleLoadServers);
+        document.getElementById("btnExportServers")?.addEventListener("click", handleExportServers);
+
+        document.getElementById("fileServersInput")?.addEventListener("change", (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            const parsed = parseServersMarkdown(String(reader.result || ""));
+            if (parsed.length === 0) {
+              alert("유효한 '호스트명 [IP]' 형식의 서버 항목을 찾지 못했습니다.");
+              return;
+            }
+            state.serverFileHandle = null;
+            mergeServerList(parsed);
+            showToast(`서버 ${parsed.length}대를 불러왔습니다.`);
+          };
+          reader.readAsText(file, "utf-8");
+          e.target.value = "";
+        });
+
+        // progress.md 저장 / 불러오기
+        document.getElementById("btnSaveProgress")?.addEventListener("click", async () => {
+          if (state.servers.length === 0) {
+            alert("저장할 서버 진행 현황이 없습니다.");
+            return;
+          }
+          await saveProgressToDirectoryOrDownload(true);
+        });
+
+        document.getElementById("btnLoadProgress")?.addEventListener("click", () => {
+          document.getElementById("fileProgressInput")?.click();
+        });
+
+        document.getElementById("fileProgressInput")?.addEventListener("change", (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            const rows = parseProgressMarkdown(String(reader.result || ""));
+            if (rows.length === 0) {
+              alert("progress.md 파일에서 진행 현황 표를 찾지 못했습니다.");
+              return;
+            }
+            applyProgressRows(rows);
+            showToast(`진행 현황 ${rows.length}건을 복원했습니다.`);
+          };
+          reader.readAsText(file, "utf-8");
+          e.target.value = "";
+        });
+
+        // 3단계: 데이터 분석 및 표 생성 / 수동 행 추가
+        document.getElementById("btnAnalyzeAcl")?.addEventListener("click", async () => {
+          const netstatText = document.getElementById("netstatInput")?.value || "";
+          const iptablesText = document.getElementById("iptablesInput")?.value || "";
+
+          if (!netstatText.trim() && !iptablesText.trim()) {
+            alert("netstat 또는 iptables 실행 결과를 붙여넣어 주세요.");
+            return;
+          }
+
+          const rows = buildCrossCheckedRows(netstatText, iptablesText);
+          if (rows.length === 0) {
+            alert("분석 가능한 포트 또는 방화벽 규칙을 찾지 못했습니다. 입력 형식을 확인해 주세요.");
+            return;
+          }
+
+          state.aclRows = rows;
+          state.removedAclRows = [];
+
+          if (state.prevDirHandle) {
+            const compared = await autoCompareWithPrevDirectory();
+            if (compared) return;
+            renderAclTable();
+            saveToLocalStorage();
+            showToast(`총 ${rows.length}건 분석 완료 (이전 폴더에 일치하는 .md 파일 없음)`);
+            return;
+          }
+
+          renderAclTable();
+          saveToLocalStorage();
+          showToast(`총 ${rows.length}건의 포트/ACL 항목을 분석했습니다.`);
+        });
+
+        document.getElementById("btnAddAclRow")?.addEventListener("click", () => {
+          state.aclRows.push({
+            proto: "TCP",
+            port: "",
+            process: "",
+            source: "",
+            ticket: "",
+            review: "유지",
+            action: ""
+          });
+          renderAclTable();
+          saveToLocalStorage();
+        });
+
+        // 기본 정보 및 감사 통제 요약 변경 시 자동 저장 및 푸터 반영
+        [
+          "checkYear",
+          "checkPeriod",
+          "checkDate",
+          "inspectorDept",
+          "inspectorName",
+          "confirmerRole",
+          "confirmerName",
+          "aclNote1",
+          "aclNote2",
+          "aclNote3",
+          "netstatInput",
+          "iptablesInput",
+          "aclSummaryOpinion"
+        ].forEach((id) => {
+          document.getElementById(id)?.addEventListener("input", () => {
+            updateFooterDates();
+            saveToLocalStorage();
+          });
+          document.getElementById(id)?.addEventListener("change", () => {
+            updateFooterDates();
+            saveToLocalStorage();
+          });
+        });
+
+        document
+          .querySelectorAll('input[name="aclControl1"], input[name="aclControl2"], input[name="aclControl3"]')
+          .forEach((radio) => {
+            radio.addEventListener("change", saveToLocalStorage);
+          });
+
+        // 명령어 클립보드 복사 버튼
+        async function copyTextToClipboard(text) {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            try {
+              await navigator.clipboard.writeText(text);
+              return true;
+            } catch (err) {
+              // file:// 환경 등에서 실패 시 execCommand 폴백
+            }
+          }
+          const temp = document.createElement("textarea");
+          temp.value = text;
+          temp.setAttribute("readonly", "");
+          temp.style.position = "fixed";
+          temp.style.left = "-9999px";
+          document.body.appendChild(temp);
+          temp.select();
+          let ok = false;
+          try {
+            ok = document.execCommand("copy");
+          } catch (err) {
+            ok = false;
+          }
+          document.body.removeChild(temp);
+          return ok;
+        }
+
+        document.querySelectorAll(".btn-copy-cmd").forEach((btn) => {
+          btn.dataset.origText = btn.textContent.trim();
+          btn.addEventListener("click", async () => {
+            const cmd = btn.dataset.cmd || "";
+            if (!cmd) return;
+            const copied = await copyTextToClipboard(cmd);
+            if (!copied) {
+              showToast("클립보드 복사에 실패했습니다.");
+              return;
+            }
+            clearTimeout(btn._copyTimer);
+            btn.textContent = "복사됨! ";
+            btn._copyTimer = setTimeout(() => {
+              btn.textContent = btn.dataset.origText;
+            }, 1500);
+          });
+        });
+
+        // 폴더 단위 연결 (이번 분기 작업 폴더 / 이전 분기 비교 폴더)
+        document.getElementById("btnConnectCurrentDir")?.addEventListener("click", async () => {
+          if (!window.showDirectoryPicker) {
+            alert(
+              "현재 브라우저/실행 환경에서는 폴더 직접 접근 API(showDirectoryPicker)가 지원되지 않습니다.\n기존 개별 파일 저장/불러오기 버튼을 이용해 주세요."
+            );
+            return;
+          }
+          try {
+            const dirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+            state.currentDirHandle = dirHandle;
+            const badge = document.getElementById("currentDirBadge");
+            if (badge) {
+              badge.textContent = `작업폴더: ${dirHandle.name}`;
+              badge.classList.add("connected");
+            }
+            const restoredCount = await loadProgressFromDirectory(dirHandle);
+            const synced = await syncChecklistFromCurrentDirectory(dirHandle);
+            const parts = [];
+            if (restoredCount > 0) parts.push(`${getProgressFilename()} ${restoredCount}건 복원`);
+            parts.push(`폴더 스캔 ${synced}대 완료 동기화`);
+            showToast(`작업 폴더(${dirHandle.name}) 연결 완료 — ${parts.join(", ")}`);
+          } catch (err) {
+            if (err && err.name === "AbortError") return;
+            alert(
+              "보안 정책 또는 로컬 파일 실행 환경으로 폴더 접근이 차단되었습니다.\n기존 개별 파일 저장/불러오기 버튼을 이용해 주세요."
+            );
+          }
+        });
+
+        document.getElementById("btnConnectPrevDir")?.addEventListener("click", async () => {
+          if (!window.showDirectoryPicker) {
+            alert(
+              "현재 브라우저/실행 환경에서는 폴더 직접 접근 API(showDirectoryPicker)가 지원되지 않습니다.\n기존 [이전 점검 파일(.md) 불러와 비교] 버튼을 이용해 주세요."
+            );
+            return;
+          }
+          try {
+            const dirHandle = await window.showDirectoryPicker({ mode: "read" });
+            state.prevDirHandle = dirHandle;
+            const badge = document.getElementById("prevDirBadge");
+            if (badge) {
+              badge.textContent = `비교폴더: ${dirHandle.name}`;
+              badge.classList.add("connected");
+            }
+            if (state.aclRows.length > 0) {
+              const compared = await autoCompareWithPrevDirectory();
+              if (!compared) {
+                showToast(`비교 폴더(${dirHandle.name}) 연결 완료 (현재 서버와 일치하는 이전 파일 없음)`);
+              }
+            } else {
+              showToast(`비교 폴더(${dirHandle.name})를 연결했습니다.`);
+            }
+          } catch (err) {
+            if (err && err.name === "AbortError") return;
+            alert(
+              "보안 정책 또는 로컬 파일 실행 환경으로 폴더 접근이 차단되었습니다.\n기존 [이전 점검 파일(.md) 불러와 비교] 버튼을 이용해 주세요."
+            );
+          }
+        });
+
+        // 3단계 추가: 현재 표 데이터(.md) 저장 / 이전 점검 파일 비교 / 변경 항목 필터
+        document.getElementById("btnExportAclMd")?.addEventListener("click", async () => {
+          if (state.aclRows.length === 0) {
+            alert("저장할 점검 표 데이터가 없습니다.");
+            return;
+          }
+          const { filename, content } = serializeAclMarkdown();
+
+          if (state.currentDirHandle) {
+            try {
+              const fileHandle = await state.currentDirHandle.getFileHandle(filename, { create: true });
+              const writable = await fileHandle.createWritable();
+              await writable.write(content);
+              await writable.close();
+
+              const { hostname } = getCurrentServerIdentity();
+              const srv = state.servers.find((s) => s.hostname === hostname);
+              if (srv && getServerStatus(srv) !== "rejected") {
+                srv.status = "completed";
+                srv.completed = true;
+                srv.checkedDate = getTodayStr();
+                renderAllServerUI();
+                saveToLocalStorage();
+                await saveProgressToDirectoryOrDownload(false);
+              }
+              showToast(`작업 폴더(${state.currentDirHandle.name})에 ${filename} 직접 저장 완료`);
+              return;
+            } catch (err) {
+              // 권한 오류 등 발생 시 일반 다운로드로 폴백
+            }
+          }
+
+          downloadMarkdownFile(filename, content);
+          showToast(`${filename} 파일을 다운로드했습니다.`);
+        });
+
+        document.getElementById("btnCompareAclMd")?.addEventListener("click", () => {
+          if (state.aclRows.length === 0) {
+            alert("먼저 현재 서버의 netstat/iptables 분석 표를 생성해 주세요.");
+            return;
+          }
+          document.getElementById("fileCompareAclInput")?.click();
+        });
+
+        document.getElementById("fileCompareAclInput")?.addEventListener("change", (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            const prevRows = parseAclMarkdown(String(reader.result || ""));
+            if (prevRows.length === 0) {
+              alert("이전 점검 표(.md) 데이터를 찾지 못했습니다.");
+              return;
+            }
+            compareAclWithPrevious(prevRows);
+          };
+          reader.readAsText(file, "utf-8");
+          e.target.value = "";
+        });
+
+        document.getElementById("chkFilterDiffOnly")?.addEventListener("change", (e) => {
+          state.filterDiffOnly = Boolean(e.target.checked);
+          renderAclTable();
+        });
+
+        // 4단계: 증적 캡처 이미지 첨부 (클릭 + 드래그 앤 드롭)
+        const dropzone = document.getElementById("evidenceDropzone");
+        const evidenceInput = document.getElementById("evidenceFileInput");
+
+        dropzone?.addEventListener("click", (e) => {
+          if (e.target === evidenceInput) return;
+          evidenceInput?.click();
+        });
+
+        dropzone?.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            evidenceInput?.click();
+          }
+        });
+
+        dropzone?.addEventListener("dragover", (e) => {
+          e.preventDefault();
+          dropzone.classList.add("dragover");
+        });
+
+        dropzone?.addEventListener("dragleave", () => {
+          dropzone.classList.remove("dragover");
+        });
+
+        dropzone?.addEventListener("drop", (e) => {
+          e.preventDefault();
+          dropzone.classList.remove("dragover");
+          if (e.dataTransfer?.files?.length) {
+            handleEvidenceFiles(e.dataTransfer.files);
+          }
+        });
+
+        evidenceInput?.addEventListener("change", (e) => {
+          if (e.target.files?.length) {
+            handleEvidenceFiles(e.target.files);
+          }
+          e.target.value = "";
+        });
+
+        // 인쇄 / PDF 저장 버튼 (개별 / 총괄 분리)
+        document.getElementById("btnPrintReport")?.addEventListener("click", () => {
+          document.body.classList.remove("print-checklist");
+          document.body.classList.add("print-individual");
+          resizeAllAclTextareas();
+          window.print();
+        });
+
+        document.getElementById("btnPrintChecklist")?.addEventListener("click", () => {
+          document.body.classList.remove("print-individual");
+          document.body.classList.add("print-checklist");
+          window.print();
+        });
+
+        window.addEventListener("beforeprint", resizeAllAclTextareas);
+        window.addEventListener("resize", resizeAllAclTextareas);
+      }
+
+      document.addEventListener("DOMContentLoaded", function () {
+        loadFromLocalStorage();
+        renderWatermarks();
+        initDefaultDates();
+        renderAllServerUI();
+        renderAclTable();
+        renderEvidenceGallery();
+        initSignatureCanvas();
+        initEvents();
+      });
+    })();
+  </script>
+</body>
+</html>
