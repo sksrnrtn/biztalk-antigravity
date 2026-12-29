@@ -3871,45 +3871,41 @@
           renderAclTable();
         });
 
-        // 4단계: 증적 캡처 이미지 첨부 (클릭 + 드래그 앤 드롭)
+        // 4단계: 증적 캡처 이미지 첨부 (Alt+PrtSc -> Ctrl+V 클립보드 붙여넣기 전용)
         const dropzone = document.getElementById("evidenceDropzone");
-        const evidenceInput = document.getElementById("evidenceFileInput");
 
-        dropzone?.addEventListener("click", (e) => {
-          if (e.target === evidenceInput) return;
-          evidenceInput?.click();
+        dropzone?.addEventListener("click", () => {
+          dropzone.focus();
+          if (typeof showToast === "function") {
+            showToast("터미널/메일 창을 Alt+PrtSc로 캡처한 뒤 Ctrl+V를 누르세요.");
+          }
         });
 
-        dropzone?.addEventListener("keydown", (e) => {
-          if (e.key === "Enter" || e.key === " ") {
+        document.addEventListener("paste", (e) => {
+          // 5번 표의 '+ 증적 첨부' 버튼 대기 상태일 때는 5번 표 로직이 우선 처리하도록 양보
+          if (window.__pendingAclAttach) return;
+
+          // 일반 텍스트 입력창(input, textarea)에 글자를 붙여넣는 중일 때는 방해하지 않음
+          const activeTag = document.activeElement?.tagName;
+          if (activeTag === "INPUT" || activeTag === "TEXTAREA") return;
+
+          const items = (e.clipboardData || e.originalEvent?.clipboardData)?.items;
+          if (!items) return;
+
+          const imageFiles = [];
+          for (const item of items) {
+            if (item.type && item.type.startsWith("image/")) {
+              const file = item.getAsFile();
+              if (file) imageFiles.push(file);
+            }
+          }
+
+          if (imageFiles.length > 0) {
             e.preventDefault();
-            evidenceInput?.click();
+            handleEvidenceFiles(imageFiles);
           }
         });
 
-        dropzone?.addEventListener("dragover", (e) => {
-          e.preventDefault();
-          dropzone.classList.add("dragover");
-        });
-
-        dropzone?.addEventListener("dragleave", () => {
-          dropzone.classList.remove("dragover");
-        });
-
-        dropzone?.addEventListener("drop", (e) => {
-          e.preventDefault();
-          dropzone.classList.remove("dragover");
-          if (e.dataTransfer?.files?.length) {
-            handleEvidenceFiles(e.dataTransfer.files);
-          }
-        });
-
-        evidenceInput?.addEventListener("change", (e) => {
-          if (e.target.files?.length) {
-            handleEvidenceFiles(e.target.files);
-          }
-          e.target.value = "";
-        });
 
         // 인쇄 / PDF 저장 버튼 (개별 / 총괄 분리)
         document.getElementById("btnPrintReport")?.addEventListener("click", () => {
