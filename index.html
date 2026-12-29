@@ -1688,6 +1688,15 @@
                     + 행 수동 추가
                   </button>
                 </div>
+                <div style="margin-top: 8px; display: flex; align-items: center; gap: 8px;">
+                  <label for="excludeProcessInput" style="font-size: 12px; font-weight: 600; white-space: nowrap;">
+                    필수 설치 프로그램(쉼표 구분):
+                  </label>
+                  <input type="text" id="excludeProcessInput" class="field-input"
+                    style="max-width: 400px; padding: 4px 8px; font-size: 12px;"
+                    value="discagnt, ds_agent, rsyslogd, dhclient, chronyd"
+                    placeholder="예: discagnt, ds_agent, rsyslogd, dhclient, chronyd (표에 유지하되 필수 프로그램으로 자동 분류)" />
+                </div>
                 <span class="parser-hint">
                   * 0.0.0.0/0 전체 허용 또는 사전승인 근거 미입력 행은 연한 빨간색으로 강조됩니다.
                 </span>
@@ -3621,7 +3630,7 @@
           e.target.value = "";
         });
 
-        // 3단계: 데이터 분석 및 표 생성 / 수동 행 추가
+        // 3단계: 데이터 분석 및 표 생성 (필수 설치 프로그램 자동 분류 및 빨간색 경고 해제)
         document.getElementById("btnAnalyzeAcl")?.addEventListener("click", async () => {
           const netstatText = document.getElementById("netstatInput")?.value || "";
           const iptablesText = document.getElementById("iptablesInput")?.value || "";
@@ -3637,21 +3646,58 @@
             return;
           }
 
+          // 필수 설치 프로그램 목록 파싱
+          const essentialRaw = document.getElementById("excludeProcessInput")?.value || "";
+          const essentialList = essentialRaw
+            .split(",")
+            .map((s) => s.trim().toLowerCase())
+            .filter((s) => s.length > 0);
+
+          let essentialCount = 0;
+          rows.forEach((r) => {
+            const procName = String(r.process || r.program || "").toLowerCase();
+            const isEssential = essentialList.some((ex) => procName.includes(ex));
+            if (isEssential) {
+              essentialCount++;
+              r.isEssential = true;
+              // 사유가 비어있으면 필수 설치 프로그램 안내 자동 기입
+              if (!r.ticket || !r.ticket.trim()) {
+                r.ticket = "[필수 설치 프로그램] OS 기본 시스템 데몬";
+              }
+            }
+          });
+
           state.aclRows = rows;
           state.removedAclRows = [];
 
+          // 빨간색 경고 클래스를 제거하고 필수 프로그램 스타일을 적용하는 후처리 함수
+          const applyEssentialStyling = () => {
+            const trs = document.querySelectorAll("#aclTableBody tr");
+            trs.forEach((tr, idx) => {
+              if (state.aclRows[idx]?.isEssential) {
+                tr.classList.remove("row-warning", "warning", "danger", "bg-danger");
+                tr.style.backgroundColor = "#f4f7fa"; // 차분한 연한 하늘회색 배경
+              }
+            });
+          };
+
+          const msgSuffix = essentialCount > 0 ? ` (필수 설치 프로그램 ${essentialCount}건 자동 분류됨)` : "";
+
           if (state.prevDirHandle) {
             const compared = await autoCompareWithPrevDirectory();
+            applyEssentialStyling();
             if (compared) return;
             renderAclTable();
+            applyEssentialStyling();
             saveToLocalStorage();
-            showToast(`총 ${rows.length}건 분석 완료 (이전 폴더에 일치하는 .md 파일 없음)`);
+            showToast(`총 ${rows.length}건 분석 완료${msgSuffix}`);
             return;
           }
 
           renderAclTable();
+          applyEssentialStyling();
           saveToLocalStorage();
-          showToast(`총 ${rows.length}건의 포트/ACL 항목을 분석했습니다.`);
+          showToast(`총 ${rows.length}건의 포트/ACL 항목을 분석했습니다.${msgSuffix}`);
         });
 
         document.getElementById("btnAddAclRow")?.addEventListener("click", () => {
