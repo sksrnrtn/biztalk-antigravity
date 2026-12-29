@@ -3544,27 +3544,52 @@
           );
         });
 
-        // 서버 목록 불러오기 / 내보내기
-        document.getElementById("btnLoadServers")?.addEventListener("click", handleLoadServers);
-        document.getElementById("btnExportServers")?.addEventListener("click", handleExportServers);
+        // 서버 목록 붙여넣기 모달 열기 / 등록 / 내보내기
+        const serversModal = document.getElementById("serversPasteModal");
+        const modalServersTextarea = document.getElementById("modalServersTextarea");
 
-        document.getElementById("fileServersInput")?.addEventListener("change", (e) => {
-          const file = e.target.files?.[0];
-          if (!file) return;
-          const reader = new FileReader();
-          reader.onload = () => {
-            const parsed = parseServersMarkdown(String(reader.result || ""));
-            if (parsed.length === 0) {
-              alert("유효한 '호스트명 [IP]' 형식의 서버 항목을 찾지 못했습니다.");
-              return;
-            }
-            state.serverFileHandle = null;
-            mergeServerList(parsed);
-            showToast(`서버 ${parsed.length}대를 불러왔습니다.`);
-          };
-          reader.readAsText(file, "utf-8");
-          e.target.value = "";
+        document.getElementById("btnOpenServersModal")?.addEventListener("click", () => {
+          if (!serversModal) return;
+          serversModal.style.display = "flex";
+          serversModal.classList.add("open", "show", "active");
+          if (modalServersTextarea) modalServersTextarea.focus();
         });
+
+        serversModal?.querySelectorAll("[data-close-modal='serversPasteModal']").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            serversModal.style.display = "none";
+            serversModal.classList.remove("open", "show", "active");
+          });
+        });
+
+        serversModal?.addEventListener("click", (e) => {
+          if (e.target === serversModal) {
+            serversModal.style.display = "none";
+            serversModal.classList.remove("open", "show", "active");
+          }
+        });
+
+        document.getElementById("btnConfirmPasteServers")?.addEventListener("click", () => {
+          const rawText = modalServersTextarea?.value || "";
+          const parsed = parseServersMarkdown(rawText);
+          if (parsed.length === 0) {
+            alert("유효한 '호스트명 [IP]' 형식의 서버 항목을 찾지 못했습니다.");
+            return;
+          }
+          state.serverFileHandle = null;
+          mergeServerList(parsed);
+          if (serversModal) {
+            serversModal.style.display = "none";
+            serversModal.classList.remove("open", "show", "active");
+          }
+          if (typeof showToast === "function") {
+            showToast(`서버 ${parsed.length}대를 등록했습니다.`);
+          } else {
+            alert(`서버 ${parsed.length}대를 등록했습니다.`);
+          }
+        });
+
+        document.getElementById("btnExportServers")?.addEventListener("click", handleExportServers);
 
         // progress.md 저장 / 불러오기
         document.getElementById("btnSaveProgress")?.addEventListener("click", async () => {
